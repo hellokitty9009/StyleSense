@@ -141,14 +141,19 @@ const Index = () => {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Weight (optional)</FormLabel>
-                    <FormControl>
-                      <Input 
-                        type="number" 
-                        placeholder="75"
-                        {...field}
-                        onChange={e => field.onChange(e.target.value ? parseFloat(e.target.value) : undefined)}
-                      />
-                    </FormControl>
+                    <div className="flex gap-2">
+                      <FormControl>
+                        <Input 
+                          type="number" 
+                          placeholder="75"
+                          {...field}
+                          onChange={e => field.onChange(e.target.value ? parseFloat(e.target.value) : undefined)}
+                        />
+                      </FormControl>
+                      <div className="flex items-center px-3 py-2 border rounded-md bg-muted text-muted-foreground text-sm w-16 justify-center">
+                        kg
+                      </div>
+                    </div>
                     <FormMessage />
                   </FormItem>
                 )}
