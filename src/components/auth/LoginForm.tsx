@@ -89,7 +89,7 @@ export const LoginForm = () => {
       </div>
 
       <Button type="submit" className="w-full" disabled={isLoading}>
-        {isLoading ? "Signing in..." : "Sign In"}
+        {isLoading ? "Logging in..." : "Login In"}
       </Button>
 
       <p className="text-center text-sm text-muted-foreground">
