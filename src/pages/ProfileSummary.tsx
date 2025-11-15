@@ -3,9 +3,10 @@ import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ProgressIndicator } from "@/components/onboarding/ProgressIndicator";
-import { getProfile } from "@/lib/profileStorage";
+import { getProfile, clearProfile } from "@/lib/profileStorage";
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
 
 const ProfileSummary = () => {
   const navigate = useNavigate();
@@ -22,10 +23,49 @@ const ProfileSummary = () => {
     setSaving(true);
     
     try {
-      // For now, we'll proceed without authentication
-      // In a production app, you'd check for auth here
+      // Get the current user
+      const { data: { user } } = await supabase.auth.getUser();
+      
+      if (!user) {
+        toast({
+          title: "Error",
+          description: "You must be logged in to continue.",
+          variant: "destructive"
+        });
+        navigate("/login");
+        return;
+      }
+
+      // Save profile to database
+      const { error } = await supabase
+        .from('user_profiles')
+        .insert({
+          user_id: user.id,
+          gender: profile.gender,
+          height_value: profile.height?.value || 0,
+          height_unit: profile.height?.unit || 'ft',
+          weight: profile.weight,
+          body_type: profile.bodyType,
+          preferred_fit: profile.preferredFit,
+          usual_size: profile.usualSize,
+          brands: profile.brands || [],
+          budget_range: profile.budgetRange || '',
+          style_preferences: profile.stylePreferences || []
+        });
+
+      if (error) throw error;
+
+      // Clear localStorage after successful save
+      clearProfile();
+
+      toast({
+        title: "Success",
+        description: "Your profile has been saved!",
+      });
+
       navigate("/analyze");
     } catch (error) {
+      console.error('Error saving profile:', error);
       toast({
         title: "Error",
         description: "Failed to save profile. Please try again.",
