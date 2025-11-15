@@ -36,10 +36,10 @@ const ProfileSummary = () => {
         return;
       }
 
-      // Save profile to database
+      // Save or update profile in database
       const { error } = await supabase
         .from('user_profiles')
-        .insert({
+        .upsert({
           user_id: user.id,
           gender: profile.gender,
           height_value: profile.height?.value || 0,
@@ -51,6 +51,8 @@ const ProfileSummary = () => {
           brands: profile.brands || [],
           budget_range: profile.budgetRange || '',
           style_preferences: profile.stylePreferences || []
+        }, {
+          onConflict: 'user_id'
         });
 
       if (error) throw error;
