@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ProgressIndicator } from "@/components/onboarding/ProgressIndicator";
 import { getProfile, clearProfile } from "@/lib/profileStorage";
 import { useToast } from "@/hooks/use-toast";
+import { ProfileMenu } from "@/components/auth/ProfileMenu";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -81,14 +82,16 @@ const ProfileSummary = () => {
   return (
     <div className="min-h-screen bg-background px-4 py-8">
       <div className="max-w-2xl mx-auto">
-        <Button
-          variant="ghost"
-          onClick={() => navigate("/style-brands")}
-          className="mb-4"
-        >
-          <ArrowLeft className="w-4 h-4 mr-2" />
-          Back
-        </Button>
+        <div className="flex justify-between items-center mb-4">
+          <Button
+            variant="ghost"
+            onClick={() => navigate("/style-brands")}
+          >
+            <ArrowLeft className="w-4 h-4 mr-2" />
+            Back
+          </Button>
+          <ProfileMenu />
+        </div>
 
         <ProgressIndicator currentStep={3} totalSteps={4} color="bg-green-500" />
 

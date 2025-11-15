@@ -10,6 +10,7 @@ import { BrandMultiSelect } from "@/components/onboarding/BrandMultiSelect";
 import { styleBrandsSchema, StyleBrandsFormData } from "@/lib/schemas";
 import { saveStyleBrands, getProfile } from "@/lib/profileStorage";
 import { Badge } from "@/components/ui/badge";
+import { ProfileMenu } from "@/components/auth/ProfileMenu";
 import { useState } from "react";
 
 const BUDGET_OPTIONS = [
@@ -57,14 +58,16 @@ const StyleBrands = () => {
   return (
     <div className="min-h-screen bg-background px-4 py-8">
       <div className="max-w-2xl mx-auto">
-        <Button
-          variant="ghost"
-          onClick={() => navigate("/")}
-          className="mb-4"
-        >
-          <ArrowLeft className="w-4 h-4 mr-2" />
-          Back
-        </Button>
+        <div className="flex justify-between items-center mb-4">
+          <Button
+            variant="ghost"
+            onClick={() => navigate("/")}
+          >
+            <ArrowLeft className="w-4 h-4 mr-2" />
+            Back
+          </Button>
+          <ProfileMenu />
+        </div>
 
         <ProgressIndicator currentStep={2} totalSteps={4} color="bg-purple-500" />
 
