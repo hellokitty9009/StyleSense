@@ -12,7 +12,8 @@ import { quickProfileSchema, QuickProfileFormData } from "@/lib/schemas";
 import { QuickProfileData } from "@/types/profile";
 import { saveQuickProfile, getProfile } from "@/lib/profileStorage";
 import { ProfileMenu } from "@/components/auth/ProfileMenu";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { supabase } from "@/integrations/supabase/client";
 
 const MEN_SIZES = ["30", "32", "34", "36", "38", "40", "42"];
 const WOMEN_SIZES = ["XS", "S", "M", "L", "XL", "XXL"];
@@ -21,6 +22,7 @@ const Index = () => {
   const navigate = useNavigate();
   const profile = getProfile();
   const [heightUnit, setHeightUnit] = useState<'ft' | 'cm'>('ft');
+  const [loading, setLoading] = useState(true);
   
   const form = useForm<QuickProfileFormData>({
     resolver: zodResolver(quickProfileSchema),
@@ -36,6 +38,36 @@ const Index = () => {
       usualSize: profile?.usualSize || ""
     }
   });
+
+  useEffect(() => {
+    const fetchProfile = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const { data: userProfile } = await supabase
+          .from('user_profiles')
+          .select('*')
+          .eq('user_id', user.id)
+          .maybeSingle();
+
+        if (userProfile) {
+          form.reset({
+            gender: userProfile.gender as 'men' | 'women' | 'unisex',
+            height: {
+              value: userProfile.height_value,
+              unit: userProfile.height_unit as 'ft' | 'cm'
+            },
+            weight: userProfile.weight || undefined,
+            bodyType: userProfile.body_type as any,
+            preferredFit: userProfile.preferred_fit as any,
+            usualSize: userProfile.usual_size
+          });
+          setHeightUnit(userProfile.height_unit as 'ft' | 'cm');
+        }
+      }
+      setLoading(false);
+    };
+    fetchProfile();
+  }, [form]);
 
   const watchGender = form.watch("gender");
   const watchBodyType = form.watch("bodyType");
@@ -56,6 +88,17 @@ const Index = () => {
     saveQuickProfile(profileData);
     navigate("/style-brands");
   };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
+          <p className="text-muted-foreground">Loading...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background px-4 py-8">
