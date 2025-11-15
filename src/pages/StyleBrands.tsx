@@ -11,7 +11,8 @@ import { styleBrandsSchema, StyleBrandsFormData } from "@/lib/schemas";
 import { saveStyleBrands, getProfile } from "@/lib/profileStorage";
 import { Badge } from "@/components/ui/badge";
 import { ProfileMenu } from "@/components/auth/ProfileMenu";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { supabase } from "@/integrations/supabase/client";
 
 const BUDGET_OPTIONS = [
   "Under ₹1,000",
@@ -26,6 +27,7 @@ const STYLE_OPTIONS = ["Minimal", "Streetwear", "Casual", "Workwear", "Formal", 
 const StyleBrands = () => {
   const navigate = useNavigate();
   const [selectedStyles, setSelectedStyles] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
   
   const profile = getProfile();
   
@@ -37,6 +39,30 @@ const StyleBrands = () => {
       stylePreferences: profile?.stylePreferences || []
     }
   });
+
+  useEffect(() => {
+    const fetchProfile = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const { data: userProfile } = await supabase
+          .from('user_profiles')
+          .select('*')
+          .eq('user_id', user.id)
+          .maybeSingle();
+
+        if (userProfile) {
+          form.reset({
+            brands: userProfile.brands,
+            budgetRange: userProfile.budget_range,
+            stylePreferences: userProfile.style_preferences || []
+          });
+          setSelectedStyles(userProfile.style_preferences || []);
+        }
+      }
+      setLoading(false);
+    };
+    fetchProfile();
+  }, [form]);
 
   const toggleStyle = (style: string) => {
     const newStyles = selectedStyles.includes(style)
@@ -54,6 +80,17 @@ const StyleBrands = () => {
     });
     navigate("/summary");
   };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
+          <p className="text-muted-foreground">Loading...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background px-4 py-8">
