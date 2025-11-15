@@ -11,6 +11,7 @@ import { BodyTypeCard } from "@/components/onboarding/BodyTypeCard";
 import { quickProfileSchema, QuickProfileFormData } from "@/lib/schemas";
 import { QuickProfileData } from "@/types/profile";
 import { saveQuickProfile, getProfile } from "@/lib/profileStorage";
+import { ProfileMenu } from "@/components/auth/ProfileMenu";
 import { useState } from "react";
 
 const MEN_SIZES = ["30", "32", "34", "36", "38", "40", "42"];
@@ -59,6 +60,10 @@ const Index = () => {
   return (
     <div className="min-h-screen bg-background px-4 py-8">
       <div className="max-w-4xl mx-auto">
+        <div className="flex justify-between items-center mb-4">
+          <div className="flex-1" />
+          <ProfileMenu />
+        </div>
         <ProgressIndicator currentStep={1} totalSteps={4} color="bg-blue-500" />
         
         <h1 className="text-4xl font-bold mb-2">Let's Find Your Perfect Fit</h1>
