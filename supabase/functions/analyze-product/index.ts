@@ -203,7 +203,14 @@ Analyze this product and provide your recommendations.`;
     // Parse Gemini API response format
     const candidate = aiResponse.candidates?.[0];
     if (!candidate || !candidate.content?.parts?.[0]?.functionCall) {
-      console.error('No function call in response:', JSON.stringify(aiResponse));
+      console.error('Unexpected Gemini response structure:', {
+        hasCandidates: !!aiResponse.candidates,
+        candidatesLength: aiResponse.candidates?.length,
+        hasContent: !!candidate?.content,
+        hasParts: !!candidate?.content?.parts,
+        partsLength: candidate?.content?.parts?.length,
+        finishReason: candidate?.finishReason
+      });
       return new Response(
         JSON.stringify({ error: 'AI failed to generate structured analysis' }),
         { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
@@ -218,10 +225,43 @@ Analyze this product and provide your recommendations.`;
       confidence: analysis.final_recommendation?.confidence
     });
 
-    // Initialize Supabase client
-    const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-    const supabaseKey = req.headers.get('authorization')?.replace('Bearer ', '') || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-    const supabase = createClient(supabaseUrl, supabaseKey);
+    // Initialize Supabase client with service role key to bypass RLS
+    const supabaseUrl = Deno.env.get('SUPABASE_URL');
+    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+
+    // Validate environment variables
+    if (!supabaseUrl || !supabaseServiceKey) {
+      console.error('Missing Supabase environment variables:', {
+        hasUrl: !!supabaseUrl,
+        hasServiceKey: !!supabaseServiceKey
+      });
+      return new Response(
+        JSON.stringify({ error: 'Server configuration error' }),
+        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const supabase = createClient(supabaseUrl, supabaseServiceKey);
+    console.log('Supabase client initialized with service role key');
+
+    // Verify profile exists before inserting analysis
+    console.log('Attempting to save analysis for profile:', userProfile.id);
+
+    const { data: profileCheck, error: profileError } = await supabase
+      .from('user_profiles')
+      .select('id')
+      .eq('id', userProfile.id)
+      .single();
+
+    if (profileError) {
+      console.error('Profile verification failed:', profileError);
+      return new Response(
+        JSON.stringify({ error: 'User profile not found' }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    console.log('Profile verified, proceeding with analysis save');
 
     // Save analysis to database
     const { data: savedAnalysis, error: dbError } = await supabase
@@ -244,9 +284,17 @@ Analyze this product and provide your recommendations.`;
       .single();
 
     if (dbError) {
-      console.error('Database error:', dbError);
+      console.error('Database error details:', {
+        message: dbError.message,
+        details: dbError.details,
+        hint: dbError.hint,
+        code: dbError.code
+      });
       return new Response(
-        JSON.stringify({ error: 'Failed to save analysis to database' }),
+        JSON.stringify({ 
+          error: 'Failed to save analysis to database',
+          details: dbError.message 
+        }),
         { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
