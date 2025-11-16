@@ -24,9 +24,9 @@ serve(async (req) => {
       );
     }
 
-    const GEMINI_API_KEY = Deno.env.get('GEMINI_API_KEY');
-    if (!GEMINI_API_KEY) {
-      console.error('GEMINI_API_KEY not configured');
+    const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY');
+    if (!LOVABLE_API_KEY) {
+      console.error('LOVABLE_API_KEY not configured');
       return new Response(
         JSON.stringify({ error: 'AI service not configured' }),
         { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
@@ -65,7 +65,7 @@ Price: ${productData.price || 'Not specified'}
 Description: ${productData.description}
 
 Reviews (${productData.reviews.length} found):
-${productData.reviews.map((r: any, i: number) => `Review ${i + 1}: ${r.text || r.comment || ''} ${r.rating ? `(Rating: ${r.rating}/5)` : ''}`).join('\n') || 'No reviews available'}
+${productData.reviews.map((r: any, i: number) => `Review ${i + 1}: ${r.text}`).join('\n') || 'No reviews available'}
 
 Specifications:
 ${Object.entries(productData.specs || {}).map(([k, v]) => `${k}: ${v}`).join('\n') || 'No specifications available'}
@@ -78,233 +78,183 @@ ${productData.rawContent?.markdown?.substring(0, 5000) || 'No additional content
 
 Analyze this product and provide your recommendations.`;
 
-    const combinedPrompt = `${systemPrompt}\n\n${userPrompt}`;
-
-    console.log('Calling Gemini API...');
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          contents: [{
-            role: 'user',
-            parts: [{ text: combinedPrompt }]
-          }],
-          generationConfig: {
-            temperature: 0.7,
-            topK: 40,
-            topP: 0.95,
-            maxOutputTokens: 8192,
-          },
-          tools: [{
-            functionDeclarations: [{
-              name: "provide_product_analysis",
-              description: "Provide structured product analysis with size, material, fit, authenticity, and final recommendation",
-              parameters: {
-                type: "object",
-                properties: {
-                  size_analysis: {
-                    type: "object",
-                    properties: {
-                      recommended_size: { type: "string" },
-                      size_confidence: { type: "string", enum: ["high", "medium", "low"] },
-                      reasoning: { type: "string" },
-                      alternative_sizes: { type: "array", items: { type: "string" } }
-                    },
-                    required: ["recommended_size", "size_confidence", "reasoning"]
+    console.log('Calling Lovable AI...');
+    const aiResponse = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${LOVABLE_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: 'google/gemini-2.5-flash',
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt }
+        ],
+        tools: [{
+          type: 'function',
+          function: {
+            name: 'provide_product_analysis',
+            description: 'Provide structured product analysis with size, material quality, fit, authenticity, and final recommendation',
+            parameters: {
+              type: 'object',
+              properties: {
+                size_analysis: {
+                  type: 'object',
+                  properties: {
+                    summary: { type: 'string', description: 'Summary of sizing feedback from reviews' },
+                    runs: { type: 'string', enum: ['true_to_size', 'small', 'large'], description: 'Whether product runs true to size, small, or large' },
+                    guidance: { type: 'string', description: 'Specific sizing guidance for the user' },
+                    confidence: { type: 'string', enum: ['low', 'medium', 'high'], description: 'Confidence level based on available data' }
                   },
-                  material_quality: {
-                    type: "object",
-                    properties: {
-                      overall_rating: { type: "string", enum: ["excellent", "good", "average", "poor"] },
-                      fabric_analysis: { type: "string" },
-                      durability: { type: "string" },
-                      comfort_level: { type: "string" },
-                      confidence: { type: "string", enum: ["high", "medium", "low"] }
-                    },
-                    required: ["overall_rating", "fabric_analysis", "durability", "comfort_level", "confidence"]
-                  },
-                  fit_analysis: {
-                    type: "object",
-                    properties: {
-                      fit_type: { type: "string" },
-                      body_compatibility: { type: "string" },
-                      length_assessment: { type: "string" },
-                      key_measurements: { type: "string" },
-                      confidence: { type: "string", enum: ["high", "medium", "low"] }
-                    },
-                    required: ["fit_type", "body_compatibility", "length_assessment", "confidence"]
-                  },
-                  authenticity: {
-                    type: "object",
-                    properties: {
-                      legitimacy_score: { type: "string", enum: ["verified", "likely_authentic", "uncertain", "questionable"] },
-                      brand_consistency: { type: "string" },
-                      review_reliability: { type: "string" },
-                      red_flags: { type: "array", items: { type: "string" } },
-                      confidence: { type: "string", enum: ["high", "medium", "low"] }
-                    },
-                    required: ["legitimacy_score", "brand_consistency", "review_reliability", "confidence"]
-                  },
-                  final_recommendation: {
-                    type: "object",
-                    properties: {
-                      decision: { type: "string", enum: ["purchase", "caution", "avoid"] },
-                      confidence: { type: "string", enum: ["high", "medium", "low"] },
-                      key_pros: { type: "array", items: { type: "string" } },
-                      key_cons: { type: "array", items: { type: "string" } },
-                      summary: { type: "string" },
-                      personalized_note: { type: "string" }
-                    },
-                    required: ["decision", "confidence", "key_pros", "key_cons", "summary"]
-                  }
+                  required: ['summary', 'runs', 'guidance', 'confidence']
                 },
-                required: ["size_analysis", "material_quality", "fit_analysis", "authenticity", "final_recommendation"]
-              }
-            }]
-          }],
-          toolConfig: {
-            functionCallingConfig: {
-              mode: "ANY",
-              allowedFunctionNames: ["provide_product_analysis"]
+                material_quality: {
+                  type: 'object',
+                  properties: {
+                    summary: { type: 'string', description: 'Overall material quality assessment' },
+                    durability: { type: 'string', description: 'Durability and wash feedback' },
+                    feel: { type: 'string', description: 'Feel, comfort, and breathability' },
+                    confidence: { type: 'string', enum: ['low', 'medium', 'high'] }
+                  },
+                  required: ['summary', 'durability', 'feel', 'confidence']
+                },
+                fit_analysis: {
+                  type: 'object',
+                  properties: {
+                    summary: { type: 'string', description: 'How the garment fits and drapes' },
+                    persona_match: { type: 'string', description: 'How well it matches user\'s preferred fit and body type' },
+                    comfort: { type: 'string', description: 'Comfort and movement feedback' },
+                    confidence: { type: 'string', enum: ['low', 'medium', 'high'] }
+                  },
+                  required: ['summary', 'persona_match', 'comfort', 'confidence']
+                },
+                authenticity: {
+                  type: 'object',
+                  properties: {
+                    summary: { type: 'string', description: 'Quality consistency and authenticity signals' },
+                    concerns: { type: 'array', items: { type: 'string' }, description: 'List of quality concerns if any' },
+                    positive_signals: { type: 'array', items: { type: 'string' }, description: 'Positive quality indicators' },
+                    confidence: { type: 'string', enum: ['low', 'medium', 'high'] }
+                  },
+                  required: ['summary', 'concerns', 'positive_signals', 'confidence']
+                },
+                final_recommendation: {
+                  type: 'object',
+                  properties: {
+                    decision: { 
+                      type: 'string', 
+                      enum: ['purchase', 'caution', 'do_not_purchase'],
+                      description: 'Final purchase recommendation' 
+                    },
+                    reasoning: { type: 'string', description: '2-3 lines explaining the decision' },
+                    confidence: { type: 'string', enum: ['low', 'medium', 'high'] },
+                    key_points: { type: 'array', items: { type: 'string' }, description: 'Key points supporting the decision' }
+                  },
+                  required: ['decision', 'reasoning', 'confidence', 'key_points']
+                }
+              },
+              required: ['size_analysis', 'material_quality', 'fit_analysis', 'authenticity', 'final_recommendation']
             }
           }
-        }),
-      }
-    );
+        }],
+        tool_choice: { type: 'function', function: { name: 'provide_product_analysis' } }
+      }),
+    });
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error('Gemini API error:', response.status, errorText);
+    if (!aiResponse.ok) {
+      const errorText = await aiResponse.text();
+      console.error('AI API error:', aiResponse.status, errorText);
       
-      if (response.status === 429) {
+      if (aiResponse.status === 429) {
         return new Response(
-          JSON.stringify({ error: 'Gemini API rate limit exceeded. Please try again later.' }),
+          JSON.stringify({ error: 'Too many requests. Please try again in a few minutes.' }),
           { status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
       }
       
-      if (response.status === 400) {
+      if (aiResponse.status === 402) {
         return new Response(
-          JSON.stringify({ error: 'Invalid Gemini API request. Please check your configuration.' }),
-          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          JSON.stringify({ error: 'You have run out of AI credits. Please add credits to continue.' }),
+          { status: 402, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
       }
-      
-      throw new Error(`Gemini API error: ${response.status} - ${errorText}`);
+
+      return new Response(
+        JSON.stringify({ error: 'AI analysis failed', details: errorText }),
+        { status: aiResponse.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
     }
 
-    const aiResponse = await response.json();
+    const aiData = await aiResponse.json();
     console.log('AI analysis completed');
 
-    // Parse Gemini API response format
-    const candidate = aiResponse.candidates?.[0];
-    if (!candidate || !candidate.content?.parts?.[0]?.functionCall) {
-      console.error('Unexpected Gemini response structure:', {
-        hasCandidates: !!aiResponse.candidates,
-        candidatesLength: aiResponse.candidates?.length,
-        hasContent: !!candidate?.content,
-        hasParts: !!candidate?.content?.parts,
-        partsLength: candidate?.content?.parts?.length,
-        finishReason: candidate?.finishReason
-      });
+    // Extract tool call result
+    const toolCall = aiData.choices?.[0]?.message?.tool_calls?.[0];
+    if (!toolCall) {
+      console.error('No tool call in AI response');
       return new Response(
-        JSON.stringify({ error: 'AI failed to generate structured analysis' }),
+        JSON.stringify({ error: 'Invalid AI response format' }),
         { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
-    const functionCall = candidate.content.parts[0].functionCall;
-    const analysis = functionCall.args;
-
+    const analysis = JSON.parse(toolCall.function.arguments);
     console.log('Analysis extracted:', {
-      decision: analysis.final_recommendation?.decision,
-      confidence: analysis.final_recommendation?.confidence
+      decision: analysis.final_recommendation.decision,
+      confidence: analysis.final_recommendation.confidence
     });
 
-    // Initialize Supabase client with service role key to bypass RLS
-    const supabaseUrl = Deno.env.get('SUPABASE_URL');
-    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-
-    // Validate environment variables
-    if (!supabaseUrl || !supabaseServiceKey) {
-      console.error('Missing Supabase environment variables:', {
-        hasUrl: !!supabaseUrl,
-        hasServiceKey: !!supabaseServiceKey
-      });
+    // Store analysis in database
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader) {
       return new Response(
-        JSON.stringify({ error: 'Server configuration error' }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        JSON.stringify({ error: 'No authorization header' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
-    const supabase = createClient(supabaseUrl, supabaseServiceKey);
-    console.log('Supabase client initialized with service role key');
+    const supabaseClient = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+      { global: { headers: { Authorization: authHeader } } }
+    );
 
-    // Verify profile exists before inserting analysis
-    console.log('Attempting to save analysis for profile:', userProfile.id);
-
-    const { data: profileCheck, error: profileError } = await supabase
-      .from('user_profiles')
-      .select('id')
-      .eq('id', userProfile.id)
-      .single();
-
-    if (profileError) {
-      console.error('Profile verification failed:', profileError);
-      return new Response(
-        JSON.stringify({ error: 'User profile not found' }),
-        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
-
-    console.log('Profile verified, proceeding with analysis save');
-
-    // Save analysis to database
-    const { data: savedAnalysis, error: dbError } = await supabase
+    // Insert into product_analyses table
+    const { data: insertedAnalysis, error: insertError } = await supabaseClient
       .from('product_analyses')
       .insert({
+        profile_id: userProfile.id,
         product_url: productData.url,
         product_name: productData.name,
-        brand: productData.brand,
-        product_price: productData.price ? parseFloat(productData.price.replace(/[^0-9.]/g, '')) : null,
+        product_price: productData.price ? parseFloat(productData.price.replace(/[^\d.]/g, '')) : null,
         product_image_url: productData.imageUrl,
+        brand: productData.brand,
         size_analysis: analysis.size_analysis,
         material_quality: analysis.material_quality,
         fit_analysis: analysis.fit_analysis,
         authenticity: analysis.authenticity,
         final_recommendation: analysis.final_recommendation,
-        raw_product_data: productData,
-        profile_id: userProfile.id,
+        raw_product_data: productData
       })
       .select()
       .single();
 
-    if (dbError) {
-      console.error('Database error details:', {
-        message: dbError.message,
-        details: dbError.details,
-        hint: dbError.hint,
-        code: dbError.code
-      });
+    if (insertError) {
+      console.error('Database insert error:', insertError);
       return new Response(
-        JSON.stringify({ 
-          error: 'Failed to save analysis to database',
-          details: dbError.message 
-        }),
+        JSON.stringify({ error: 'Failed to save analysis', details: insertError.message }),
         { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
-    console.log('Analysis saved to database:', savedAnalysis.id);
+    console.log('Analysis saved to database:', insertedAnalysis.id);
 
     return new Response(
       JSON.stringify({ 
-        success: true,
-        analysis: savedAnalysis
+        success: true, 
+        analysis: insertedAnalysis,
+        id: insertedAnalysis.id
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );

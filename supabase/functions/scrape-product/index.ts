@@ -41,116 +41,57 @@ serve(async (req) => {
       );
     }
 
-    // Check if this is a Myntra URL and extract product ID
-    const productId = extractMyntraProductId(productUrl);
-    const reviewsUrl = productId ? `https://www.myntra.com/reviews/${productId}` : null;
+    console.log('Calling Firecrawl API...');
+    const firecrawlResponse = await fetch('https://api.firecrawl.dev/v1/scrape', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${FIRECRAWL_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        url: productUrl,
+        formats: ['markdown', 'html'],
+        onlyMainContent: true,
+        waitFor: 2000, // Wait for dynamic content to load
+      }),
+    });
 
-    console.log('Product ID:', productId || 'Not Myntra');
-    if (reviewsUrl) {
-      console.log('Reviews URL:', reviewsUrl);
-    }
-
-    // Scrape main product page and reviews page in parallel (if Myntra)
-    const scrapePromises: Promise<any>[] = [
-      fetch('https://api.firecrawl.dev/v1/scrape', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${FIRECRAWL_API_KEY}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          url: productUrl,
-          formats: ['markdown', 'html'],
-          onlyMainContent: true,
-          waitFor: 2000,
-        }),
-      })
-    ];
-
-    // Add reviews page scrape if this is Myntra
-    if (reviewsUrl) {
-      scrapePromises.push(
-        fetch('https://api.firecrawl.dev/v1/scrape', {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${FIRECRAWL_API_KEY}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            url: reviewsUrl,
-            formats: ['markdown', 'html'],
-            onlyMainContent: true,
-            waitFor: 2000,
-          }),
-        })
-      );
-    }
-
-    const responses = await Promise.all(scrapePromises);
-    const [mainPageResponse, reviewsPageResponse] = responses;
-
-    // Process main page response
-    if (!mainPageResponse.ok) {
-      const errorText = await mainPageResponse.text();
-      console.error('Firecrawl API error (main page):', mainPageResponse.status, errorText);
+    if (!firecrawlResponse.ok) {
+      const errorText = await firecrawlResponse.text();
+      console.error('Firecrawl API error:', firecrawlResponse.status, errorText);
       return new Response(
         JSON.stringify({ 
           error: 'Failed to scrape product page. The website may be blocking automated access.',
           details: errorText 
         }),
-        { status: mainPageResponse.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        { status: firecrawlResponse.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
-    const mainPageData = await mainPageResponse.json();
-    console.log('Main page scraped successfully');
+    const firecrawlData = await firecrawlResponse.json();
+    console.log('Firecrawl response received');
 
-    // Process reviews page response (if applicable)
-    let reviewsPageData = null;
-    if (reviewsPageResponse) {
-      if (reviewsPageResponse.ok) {
-        reviewsPageData = await reviewsPageResponse.json();
-        console.log('Reviews page scraped successfully');
-      } else {
-        console.warn('Reviews page scraping failed, using main page reviews only');
-      }
-    }
+    // Extract product data from the scraped content
+    const markdown = firecrawlData.data?.markdown || '';
+    const html = firecrawlData.data?.html || '';
+    const metadata = firecrawlData.data?.metadata || {};
 
-    // Extract product data from main page
-    const mainMarkdown = mainPageData.data?.markdown || '';
-    const mainHtml = mainPageData.data?.html || '';
-    const metadata = mainPageData.data?.metadata || {};
-
+    // Try to extract product details from metadata and content
     const productData = {
       url: productUrl,
-      name: metadata.title || extractProductName(mainMarkdown, mainHtml),
-      price: extractPrice(mainMarkdown, mainHtml),
-      brand: extractBrand(mainMarkdown, mainHtml),
-      imageUrl: metadata.ogImage || metadata.image || extractFirstImage(mainHtml),
-      description: metadata.description || extractDescription(mainMarkdown),
-      reviews: extractReviews(mainMarkdown, mainHtml),
-      specs: extractSpecs(mainMarkdown, mainHtml),
-      faqs: extractFAQs(mainMarkdown, mainHtml),
+      name: metadata.title || extractProductName(markdown, html),
+      price: extractPrice(markdown, html),
+      brand: extractBrand(markdown, html),
+      imageUrl: metadata.ogImage || metadata.image || extractFirstImage(html),
+      description: metadata.description || extractDescription(markdown),
+      reviews: extractReviews(markdown, html),
+      specs: extractSpecs(markdown, html),
+      faqs: extractFAQs(markdown, html),
       rawContent: {
-        markdown: mainMarkdown,
-        html: mainHtml.substring(0, 50000),
+        markdown,
+        html: html.substring(0, 50000), // Limit HTML size
       }
     };
-
-    // Merge comprehensive reviews from reviews page (if available)
-    if (reviewsPageData?.success) {
-      const reviewsMarkdown = reviewsPageData.data?.markdown || '';
-      const reviewsHtml = reviewsPageData.data?.html || '';
-      const comprehensiveReviews = extractReviews(reviewsMarkdown, reviewsHtml);
-      
-      console.log(`Extracted ${comprehensiveReviews.length} reviews from reviews page`);
-      
-      // Use reviews page data if it has more reviews
-      if (comprehensiveReviews.length > productData.reviews.length) {
-        productData.reviews = comprehensiveReviews;
-        console.log(`Using ${comprehensiveReviews.length} reviews from reviews page`);
-      }
-    }
 
     console.log('Product data extracted:', {
       name: productData.name,
@@ -177,13 +118,6 @@ serve(async (req) => {
 });
 
 // Helper functions to extract data from scraped content
-
-function extractMyntraProductId(url: string): string | null {
-  // Matches: https://www.myntra.com/.../28749636/...
-  // Or: https://www.myntra.com/reviews/28749636
-  const match = url.match(/\/(\d{8})(?:\/|$)/);
-  return match ? match[1] : null;
-}
 
 function extractProductName(markdown: string, html: string): string {
   // Try to find product name in markdown (usually in heading)
@@ -234,93 +168,23 @@ function extractDescription(markdown: string): string {
   return paragraphs[0]?.substring(0, 300) || '';
 }
 
-function extractReviews(markdown: string, html: string): Array<{text?: string, comment?: string, rating?: number, verified?: boolean, date?: string, title?: string}> {
-  const reviews: Array<{text?: string, comment?: string, rating?: number, verified?: boolean, date?: string, title?: string}> = [];
+function extractReviews(markdown: string, html: string): Array<{text: string, rating?: number}> {
+  const reviews: Array<{text: string, rating?: number}> = [];
   
-  // Strategy 1: Extract from markdown structure (reviews page format)
-  const reviewBlocks = markdown.split(/\n(?=Rating:|\d+\s*\/\s*5|★)/);
-  
-  for (const block of reviewBlocks) {
-    const ratingMatch = block.match(/(?:Rating:|★)\s*(\d+(?:\.\d+)?)\s*(?:\/\s*5)?/i);
-    const titleMatch = block.match(/^([^\n]+)$/m);
-    const commentMatch = block.match(/(?:Review|Comment):\s*(.+?)(?:\n|$)/s);
-    const verifiedMatch = block.match(/verified purchase/i);
-    const dateMatch = block.match(/(\d{1,2}\s+\w+\s+\d{4})/);
-    
-    if (ratingMatch || block.length > 50) {
-      const review: any = {};
-      
-      if (ratingMatch) {
-        review.rating = parseFloat(ratingMatch[1]);
+  // Look for review sections
+  const reviewSectionMatch = markdown.match(/##?\s*Reviews?([\s\S]*?)(?=##|$)/i);
+  if (reviewSectionMatch) {
+    const reviewSection = reviewSectionMatch[1];
+    // Split by common review delimiters
+    const reviewTexts = reviewSection.split(/\n(?=-|\*|\d\.)/);
+    reviewTexts.forEach(text => {
+      const cleaned = text.trim();
+      if (cleaned.length > 20) {
+        reviews.push({ text: cleaned });
       }
-      
-      if (titleMatch) {
-        review.title = titleMatch[1].trim();
-      }
-      
-      const comment = commentMatch?.[1]?.trim() || block.substring(0, 300).trim();
-      if (comment && comment.length > 20) {
-        review.comment = comment;
-        review.text = comment; // For backward compatibility
-      }
-      
-      if (verifiedMatch) {
-        review.verified = true;
-      }
-      
-      if (dateMatch) {
-        review.date = dateMatch[1];
-      }
-      
-      // Only add if we have meaningful content
-      if (review.rating || (review.comment && review.comment.length > 20)) {
-        reviews.push(review);
-      }
-    }
-  }
-  
-  // Strategy 2: Extract from HTML structure (Myntra-specific classes)
-  if (reviews.length < 5) {
-    const htmlReviewPattern = /<div[^>]*class="[^"]*review[^"]*"[^>]*>([\s\S]*?)<\/div>/gi;
-    let match;
-    
-    while ((match = htmlReviewPattern.exec(html)) !== null) {
-      const reviewHtml = match[1];
-      const ratingMatch = reviewHtml.match(/(\d+(?:\.\d+)?)\s*(?:\/\s*5|\*|★)/);
-      
-      if (ratingMatch) {
-        const comment = reviewHtml.replace(/<[^>]+>/g, ' ').trim().substring(0, 300);
-        if (comment.length > 20) {
-          reviews.push({
-            rating: parseFloat(ratingMatch[1]),
-            comment: comment,
-            text: comment,
-            verified: /verified/i.test(reviewHtml),
-          });
-        }
-      }
-    }
-  }
-  
-  // Strategy 3: Look for review sections in markdown
-  if (reviews.length < 3) {
-    const reviewSectionMatch = markdown.match(/##?\s*Reviews?([\s\S]*?)(?=##|$)/i);
-    if (reviewSectionMatch) {
-      const reviewSection = reviewSectionMatch[1];
-      const reviewTexts = reviewSection.split(/\n(?=-|\*|\d\.)/);
-      reviewTexts.forEach(text => {
-        const cleaned = text.trim();
-        if (cleaned.length > 20) {
-          reviews.push({ 
-            text: cleaned,
-            comment: cleaned 
-          });
-        }
-      });
-    }
+    });
   }
 
-  console.log(`Total reviews extracted: ${reviews.length}`);
   return reviews;
 }
 
