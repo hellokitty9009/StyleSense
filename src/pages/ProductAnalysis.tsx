@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -6,12 +6,45 @@ import { ProgressIndicator } from "@/components/onboarding/ProgressIndicator";
 import { ProfileMenu } from "@/components/auth/ProfileMenu";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
+import { supabase } from "@/integrations/supabase/client";
 
 const ProductAnalysis = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
   const [url, setUrl] = useState("");
   const [loading, setLoading] = useState(false);
+  const [status, setStatus] = useState("");
+  const [userProfile, setUserProfile] = useState<any>(null);
+
+  useEffect(() => {
+    const fetchProfile = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        navigate("/login");
+        return;
+      }
+
+      const { data: profile } = await supabase
+        .from('user_profiles')
+        .select('*')
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      if (!profile) {
+        toast({
+          title: "Profile Required",
+          description: "Please complete your profile first",
+          variant: "destructive"
+        });
+        navigate("/");
+        return;
+      }
+
+      setUserProfile(profile);
+    };
+
+    fetchProfile();
+  }, [navigate, toast]);
 
   const handleAnalyze = async () => {
     if (!url) {
@@ -35,16 +68,89 @@ const ProductAnalysis = () => {
       return;
     }
 
+    if (!userProfile) {
+      toast({
+        title: "Profile Required",
+        description: "Please complete your profile first",
+        variant: "destructive"
+      });
+      navigate("/");
+      return;
+    }
+
     setLoading(true);
     
-    // TODO: Implement actual analysis with AI
-    setTimeout(() => {
-      setLoading(false);
-      toast({
-        title: "Coming Soon!",
-        description: "Product analysis feature will be available soon with AI integration."
+    try {
+      // Step 1: Scrape the product page
+      setStatus("Scraping product page...");
+      console.log('Calling scrape-product function...');
+      
+      const { data: scrapeData, error: scrapeError } = await supabase.functions.invoke('scrape-product', {
+        body: { productUrl: url }
       });
-    }, 2000);
+
+      if (scrapeError) {
+        console.error('Scrape error:', scrapeError);
+        throw new Error(scrapeError.message || 'Failed to scrape product page');
+      }
+
+      if (!scrapeData?.success || !scrapeData?.productData) {
+        throw new Error('Failed to extract product data');
+      }
+
+      console.log('Product scraped successfully:', scrapeData.productData.name);
+
+      // Step 2: Analyze with AI
+      setStatus("Analyzing with AI...");
+      console.log('Calling analyze-product function...');
+      
+      const { data: analysisData, error: analysisError } = await supabase.functions.invoke('analyze-product', {
+        body: { 
+          productData: scrapeData.productData,
+          userProfile: userProfile
+        }
+      });
+
+      if (analysisError) {
+        console.error('Analysis error:', analysisError);
+        
+        // Handle specific error codes
+        if (analysisError.message?.includes('429') || analysisError.message?.includes('Too many requests')) {
+          throw new Error('Too many requests. Please try again in a few minutes.');
+        }
+        
+        if (analysisError.message?.includes('402') || analysisError.message?.includes('credits')) {
+          throw new Error('You have run out of AI credits. Please add credits to continue.');
+        }
+        
+        throw new Error(analysisError.message || 'Failed to analyze product');
+      }
+
+      if (!analysisData?.success || !analysisData?.id) {
+        throw new Error('Analysis failed to save');
+      }
+
+      console.log('Analysis completed successfully:', analysisData.id);
+
+      toast({
+        title: "Analysis Complete!",
+        description: "Your product analysis is ready"
+      });
+
+      // Navigate to results page
+      navigate(`/analysis-result/${analysisData.id}`);
+      
+    } catch (error) {
+      console.error('Error during analysis:', error);
+      toast({
+        title: "Analysis Failed",
+        description: error instanceof Error ? error.message : "An unexpected error occurred",
+        variant: "destructive"
+      });
+    } finally {
+      setLoading(false);
+      setStatus("");
+    }
   };
 
   return (
@@ -98,7 +204,7 @@ const ProductAnalysis = () => {
                 <div className="h-full bg-primary animate-pulse w-1/2" />
               </div>
               <p className="text-sm text-muted-foreground text-center">
-                Reading product reviews and specs...
+                {status || "Processing..."}
               </p>
             </div>
           )}
