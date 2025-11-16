@@ -156,6 +156,16 @@ serve(async (req) => {
       if (reviewsFromPage.length > 0) {
         console.log(`Extracted ${reviewsFromPage.length} reviews from reviews page`);
         reviews = reviewsFromPage; // Replace with full reviews from dedicated page
+        
+        // Log review extraction summary
+        console.log('Reviews extraction summary:', {
+          source: 'reviews page',
+          totalReviews: reviews.length,
+          reviewsWithRatings: reviews.filter(r => r.rating).length,
+          averageReviewLength: reviews.length > 0 
+            ? Math.round(reviews.reduce((sum, r) => sum + r.text.length, 0) / reviews.length)
+            : 0
+        });
       }
     }
 
@@ -171,8 +181,24 @@ serve(async (req) => {
       specs: extractSpecs(markdown, html),
       faqs: extractFAQs(markdown, html),
       rawContent: {
-        markdown,
-        html: html.substring(0, 50000), // Limit HTML size
+        mainPage: {
+          markdown,
+          html: html.substring(0, 50000),
+          scrapedAt: new Date().toISOString()
+        },
+        reviewsPage: reviewsPageData ? {
+          markdown: reviewsPageData.data?.markdown || '',
+          html: reviewsPageData.data?.html?.substring(0, 50000) || '',
+          scrapedAt: new Date().toISOString()
+        } : null
+      },
+      scrapingMetadata: {
+        isMyntra,
+        productId: myntraProductId,
+        reviewsPageScraped: !!reviewsPageData,
+        reviewsExtracted: reviews.length,
+        mainPageUrl: productUrl,
+        reviewsPageUrl: reviewsPageData ? `https://www.myntra.com/reviews/${myntraProductId}` : null
       }
     };
 
@@ -264,48 +290,66 @@ function extractReviews(markdown: string, html: string, isMyntra = false): Array
   const reviews: Array<{text: string, rating?: number}> = [];
   
   if (isMyntra) {
-    // Myntra-specific review extraction from markdown
-    // Reviews typically appear as paragraphs with star ratings
-    const lines = markdown.split('\n');
-    let currentReview = '';
-    let currentRating: number | undefined;
+    // Myntra-specific review extraction
+    // Split by double newlines to get potential review blocks
+    const reviewBlocks = markdown.split(/\n{2,}/);
     
-    for (const line of lines) {
-      const trimmed = line.trim();
+    for (const block of reviewBlocks) {
+      const trimmed = block.trim();
       
-      // Look for star ratings (e.g., "★★★★★" or "5.0")
-      const starMatch = trimmed.match(/★+|(\d+(?:\.\d+)?)\s*(?:out of|\/)\s*5/);
-      if (starMatch) {
-        if (starMatch[1]) {
-          currentRating = parseFloat(starMatch[1]);
-        } else {
-          currentRating = (trimmed.match(/★/g) || []).length;
-        }
+      // Skip navigation, headers, buttons, metadata, and short content
+      if (
+        trimmed.length < 50 || // Too short to be a review
+        trimmed.startsWith('|') || // Table/link
+        trimmed.startsWith('[') || // Link like [All Reviews]
+        trimmed.startsWith('**Rs.') || // Price
+        trimmed.includes('SORT BY') ||
+        trimmed.includes('FILTER BY') ||
+        trimmed.includes('Customer Photos') ||
+        trimmed.includes('What Customers Said') ||
+        trimmed.includes('View All Reviews') ||
+        trimmed.includes('Write a Review') ||
+        trimmed.match(/^\d+\s+\d+$/) || // Like counts "14 1"
+        trimmed.match(/^https?:/) || // URLs
+        trimmed.match(/^#+\s/) || // Headers
+        trimmed.match(/^\*\*\d+\*\*$/) // Bold numbers like **5**
+      ) {
         continue;
       }
       
-      // Accumulate review text
-      if (trimmed.length > 0 && !trimmed.match(/^#+\s/) && !trimmed.match(/^-+$/)) {
-        currentReview += (currentReview ? ' ' : '') + trimmed;
+      // Extract rating if present (look for digit at the end or star pattern)
+      let rating: number | undefined;
+      const ratingMatch = trimmed.match(/(\d)\s*$/);
+      if (ratingMatch) {
+        rating = parseInt(ratingMatch[1]);
+      } else {
+        // Look for star ratings
+        const starMatch = trimmed.match(/★+/);
+        if (starMatch) {
+          rating = starMatch[0].length;
+        }
       }
       
-      // If we have accumulated a substantial review, save it
-      if (currentReview.length > 30) {
-        reviews.push({ 
-          text: currentReview,
-          rating: currentRating 
-        });
-        currentReview = '';
-        currentRating = undefined;
+      // Clean the review text
+      let reviewText = trimmed
+        .replace(/\s*\d\s*$/, '') // Remove rating digit at end
+        .replace(/★+/g, '') // Remove stars
+        .trim();
+      
+      // Remove author/date line (typically short line at end)
+      const lines = reviewText.split('\n').filter(l => l.trim());
+      if (lines.length > 1 && lines[lines.length - 1].length < 50) {
+        lines.pop(); // Remove last line (likely author/date)
+        reviewText = lines.join(' ').trim();
       }
-    }
-    
-    // Add last review if exists
-    if (currentReview.length > 30) {
-      reviews.push({ 
-        text: currentReview,
-        rating: currentRating 
-      });
+      
+      // Final validation - must be substantial text
+      if (reviewText.length > 50 && !reviewText.match(/^[\d\s\*\[\]]+$/)) {
+        reviews.push({ 
+          text: reviewText,
+          rating 
+        });
+      }
     }
   } else {
     // Generic review extraction for non-Myntra sites
