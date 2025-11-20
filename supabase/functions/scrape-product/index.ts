@@ -67,7 +67,7 @@ serve(async (req) => {
             url: productUrl,
             formats: ['markdown', 'html'],
             onlyMainContent: true,
-            waitFor: 3000,
+            waitFor: 2000,
           }),
         }),
         fetch('https://api.firecrawl.dev/v1/scrape', {
@@ -80,7 +80,7 @@ serve(async (req) => {
             url: reviewsUrl,
             formats: ['markdown', 'html'],
             onlyMainContent: true,
-            waitFor: 3000,
+            waitFor: 2000,
           }),
         }),
       ]);
@@ -104,12 +104,20 @@ serve(async (req) => {
       if (reviewsResponse.status === 'fulfilled' && reviewsResponse.value.ok) {
         const firstReviewsPage = await reviewsResponse.value.json();
         allReviewsData.push(firstReviewsPage);
-        console.log('First reviews page scraped successfully');
+      console.log('First reviews page scraped successfully');
 
-        // Try to scrape additional pages (Myntra typically has paginated reviews)
-        // Attempt up to 10 pages to get all reviews
-        const maxPages = 10;
-        for (let page = 2; page <= maxPages; page++) {
+      // Try to scrape additional pages (Myntra typically has paginated reviews)
+      // Limit to 4 pages max to avoid timeout (each page takes ~5-7 seconds)
+      const maxPages = 4;
+      const startTime = Date.now();
+      const maxTimeMs = 45000; // 45 seconds max for pagination
+      
+      for (let page = 2; page <= maxPages; page++) {
+        // Check if we're approaching timeout
+        if (Date.now() - startTime > maxTimeMs) {
+          console.log(`Stopping pagination at page ${page} due to time limit`);
+          break;
+        }
           const pageUrl = `${reviewsUrl}?page=${page}`;
           console.log(`Attempting to scrape reviews page ${page}:`, pageUrl);
           
@@ -124,7 +132,7 @@ serve(async (req) => {
                 url: pageUrl,
                 formats: ['markdown', 'html'],
                 onlyMainContent: true,
-                waitFor: 3000,
+                waitFor: 2000,
               }),
             });
 
