@@ -48,13 +48,14 @@ serve(async (req) => {
     console.log('Is Myntra product:', isMyntra, 'Product ID:', myntraProductId);
 
     let mainPageData: any;
-    let reviewsPageData: any = null;
+    let allReviewsData: any[] = [];
 
     if (isMyntra && myntraProductId) {
-      // For Myntra, scrape both main product page and reviews page in parallel
+      // For Myntra, scrape both main product page and all reviews pages
       const reviewsUrl = `https://www.myntra.com/reviews/${myntraProductId}`;
       console.log('Scraping Myntra product + reviews:', productUrl, reviewsUrl);
 
+      // First, scrape main product page and first reviews page
       const [mainResponse, reviewsResponse] = await Promise.allSettled([
         fetch('https://api.firecrawl.dev/v1/scrape', {
           method: 'POST',
@@ -66,7 +67,7 @@ serve(async (req) => {
             url: productUrl,
             formats: ['markdown', 'html'],
             onlyMainContent: true,
-            waitFor: 2000,
+            waitFor: 3000,
           }),
         }),
         fetch('https://api.firecrawl.dev/v1/scrape', {
@@ -79,7 +80,7 @@ serve(async (req) => {
             url: reviewsUrl,
             formats: ['markdown', 'html'],
             onlyMainContent: true,
-            waitFor: 2000,
+            waitFor: 3000,
           }),
         }),
       ]);
@@ -99,10 +100,58 @@ serve(async (req) => {
         );
       }
 
-      // Handle reviews page response (fallback if it fails)
+      // Handle reviews page response (attempt pagination)
       if (reviewsResponse.status === 'fulfilled' && reviewsResponse.value.ok) {
-        reviewsPageData = await reviewsResponse.value.json();
-        console.log('Reviews page scraped successfully');
+        const firstReviewsPage = await reviewsResponse.value.json();
+        allReviewsData.push(firstReviewsPage);
+        console.log('First reviews page scraped successfully');
+
+        // Try to scrape additional pages (Myntra typically has paginated reviews)
+        // Attempt up to 10 pages to get all reviews
+        const maxPages = 10;
+        for (let page = 2; page <= maxPages; page++) {
+          const pageUrl = `${reviewsUrl}?page=${page}`;
+          console.log(`Attempting to scrape reviews page ${page}:`, pageUrl);
+          
+          try {
+            const pageResponse = await fetch('https://api.firecrawl.dev/v1/scrape', {
+              method: 'POST',
+              headers: {
+                'Authorization': `Bearer ${FIRECRAWL_API_KEY}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                url: pageUrl,
+                formats: ['markdown', 'html'],
+                onlyMainContent: true,
+                waitFor: 3000,
+              }),
+            });
+
+            if (pageResponse.ok) {
+              const pageData = await pageResponse.json();
+              const pageMarkdown = pageData.data?.markdown || '';
+              
+              // Check if this page has new reviews (not just repeated content)
+              const pageReviews = extractReviews(pageMarkdown, pageData.data?.html || '', true);
+              if (pageReviews.length > 0) {
+                allReviewsData.push(pageData);
+                console.log(`Page ${page}: Found ${pageReviews.length} reviews`);
+              } else {
+                console.log(`Page ${page}: No more reviews found, stopping pagination`);
+                break;
+              }
+            } else {
+              console.log(`Page ${page}: Failed to fetch, stopping pagination`);
+              break;
+            }
+          } catch (error) {
+            console.error(`Error scraping page ${page}:`, error);
+            break;
+          }
+        }
+        
+        console.log(`Total reviews pages scraped: ${allReviewsData.length}`);
       } else {
         console.warn('Failed to scrape reviews page, continuing with main page data only');
       }
@@ -144,69 +193,94 @@ serve(async (req) => {
     const html = mainPageData.data?.html || '';
     const metadata = mainPageData.data?.metadata || {};
 
-    // Extract reviews from main page
-    let reviews = extractReviews(markdown, html, isMyntra);
-
-    // If we have reviews page data for Myntra, extract and merge reviews
-    if (reviewsPageData) {
-      const reviewsMarkdown = reviewsPageData.data?.markdown || '';
-      const reviewsHtml = reviewsPageData.data?.html || '';
-      const reviewsFromPage = extractReviews(reviewsMarkdown, reviewsHtml, true);
-      
-      if (reviewsFromPage.length > 0) {
-        console.log(`Extracted ${reviewsFromPage.length} reviews from reviews page`);
-        reviews = reviewsFromPage; // Replace with full reviews from dedicated page
-        
-        // Log review extraction summary
-        console.log('Reviews extraction summary:', {
-          source: 'reviews page',
-          totalReviews: reviews.length,
-          reviewsWithRatings: reviews.filter(r => r.rating).length,
-          averageReviewLength: reviews.length > 0 
-            ? Math.round(reviews.reduce((sum, r) => sum + r.text.length, 0) / reviews.length)
-            : 0
-        });
+    // Extract reviews from all reviews pages
+    let allReviews: Array<{text: string, rating?: number, images?: string[]}> = [];
+    
+    if (allReviewsData.length > 0) {
+      // Merge reviews from all pages
+      for (const pageData of allReviewsData) {
+        const pageMarkdown = pageData.data?.markdown || '';
+        const pageHtml = pageData.data?.html || '';
+        const pageReviews = extractReviews(pageMarkdown, pageHtml, true);
+        allReviews = allReviews.concat(pageReviews);
       }
+      
+      // Remove duplicates based on review text
+      const uniqueReviews = Array.from(
+        new Map(allReviews.map(r => [r.text, r])).values()
+      );
+      allReviews = uniqueReviews;
+      
+      console.log(`Total unique reviews extracted: ${allReviews.length} from ${allReviewsData.length} pages`);
+      console.log('Reviews extraction summary:', {
+        source: 'reviews pages',
+        totalReviews: allReviews.length,
+        reviewsWithRatings: allReviews.filter(r => r.rating).length,
+        averageReviewLength: allReviews.length > 0 
+          ? Math.round(allReviews.reduce((sum, r) => sum + r.text.length, 0) / allReviews.length)
+          : 0
+      });
+    } else {
+      // Fallback to extracting from main page
+      allReviews = extractReviews(markdown, html, isMyntra);
     }
 
-    // Try to extract product details from metadata and content
+    // Extract structured product data
+    const productImages = extractProductImages(html, metadata);
+    const ratingInfo = extractRatingInfo(markdown, html);
+    const sizeChart = extractSizeChart(markdown, html);
+    const productDetails = extractProductDetails(markdown, html);
+    const sizeAndFit = extractSizeAndFit(markdown, html);
+    const materialAndCare = extractMaterialAndCare(markdown, html);
+
+    // Structure product data in the requested format
     const productData = {
       url: productUrl,
-      name: metadata.title || extractProductName(markdown, html),
-      price: extractPrice(markdown, html),
       brand: extractBrand(markdown, html),
-      imageUrl: metadata.ogImage || metadata.image || extractFirstImage(html),
-      description: metadata.description || extractDescription(markdown),
-      reviews,
-      specs: extractSpecs(markdown, html),
-      faqs: extractFAQs(markdown, html),
+      productTitle: metadata.title || extractProductName(markdown, html),
+      productImages,
+      rating: {
+        average: ratingInfo.average,
+        count: ratingInfo.count,
+        display: `${ratingInfo.average} (${ratingInfo.count} reviews)`
+      },
+      price: extractPrice(markdown, html),
+      sizeChart,
+      productDetailsSummary: productDetails.summary,
+      sizeAndFit,
+      materialAndCare,
+      specifications: productDetails.specifications,
+      detailedReviews: allReviews,
       rawContent: {
         mainPage: {
           markdown,
           html: html.substring(0, 50000),
           scrapedAt: new Date().toISOString()
         },
-        reviewsPage: reviewsPageData ? {
-          markdown: reviewsPageData.data?.markdown || '',
-          html: reviewsPageData.data?.html?.substring(0, 50000) || '',
+        reviewsPages: allReviewsData.map((pageData, index) => ({
+          page: index + 1,
+          markdown: pageData.data?.markdown || '',
+          html: pageData.data?.html?.substring(0, 50000) || '',
           scrapedAt: new Date().toISOString()
-        } : null
+        }))
       },
       scrapingMetadata: {
         isMyntra,
         productId: myntraProductId,
-        reviewsPageScraped: !!reviewsPageData,
-        reviewsExtracted: reviews.length,
+        reviewsPagesScraped: allReviewsData.length,
+        totalReviewsExtracted: allReviews.length,
         mainPageUrl: productUrl,
-        reviewsPageUrl: reviewsPageData ? `https://www.myntra.com/reviews/${myntraProductId}` : null
+        reviewsBaseUrl: allReviewsData.length > 0 ? `https://www.myntra.com/reviews/${myntraProductId}` : null
       }
     };
 
     console.log('Product data extracted:', {
-      name: productData.name,
-      price: productData.price,
       brand: productData.brand,
-      reviewCount: productData.reviews.length
+      productTitle: productData.productTitle,
+      price: productData.price,
+      rating: productData.rating.display,
+      imageCount: productData.productImages.length,
+      reviewCount: productData.detailedReviews.length
     });
 
     return new Response(
@@ -286,12 +360,11 @@ function extractDescription(markdown: string): string {
   return paragraphs[0]?.substring(0, 300) || '';
 }
 
-function extractReviews(markdown: string, html: string, isMyntra = false): Array<{text: string, rating?: number}> {
-  const reviews: Array<{text: string, rating?: number}> = [];
+function extractReviews(markdown: string, html: string, isMyntra = false): Array<{text: string, rating?: number, images?: string[]}> {
+  const reviews: Array<{text: string, rating?: number, images?: string[]}> = [];
   
   if (isMyntra) {
     // Myntra-specific review extraction
-    // Split by double newlines to get potential review blocks
     const reviewBlocks = markdown.split(/\n{2,}/);
     
     for (const block of reviewBlocks) {
@@ -299,60 +372,69 @@ function extractReviews(markdown: string, html: string, isMyntra = false): Array
       
       // Skip navigation, headers, buttons, metadata, and short content
       if (
-        trimmed.length < 50 || // Too short to be a review
-        trimmed.startsWith('|') || // Table/link
-        trimmed.startsWith('[') || // Link like [All Reviews]
-        trimmed.startsWith('**Rs.') || // Price
+        trimmed.length < 50 ||
+        trimmed.startsWith('|') ||
+        trimmed.startsWith('[') ||
+        trimmed.startsWith('**Rs.') ||
         trimmed.includes('SORT BY') ||
         trimmed.includes('FILTER BY') ||
         trimmed.includes('Customer Photos') ||
         trimmed.includes('What Customers Said') ||
         trimmed.includes('View All Reviews') ||
         trimmed.includes('Write a Review') ||
-        trimmed.match(/^\d+\s+\d+$/) || // Like counts "14 1"
-        trimmed.match(/^https?:/) || // URLs
-        trimmed.match(/^#+\s/) || // Headers
-        trimmed.match(/^\*\*\d+\*\*$/) // Bold numbers like **5**
+        trimmed.includes('Page ') ||
+        trimmed.match(/^\d+\s+\d+$/) ||
+        trimmed.match(/^https?:/) ||
+        trimmed.match(/^#+\s/) ||
+        trimmed.match(/^\*\*\d+\*\*$/)
       ) {
         continue;
       }
       
-      // Extract rating if present (look for digit at the end or star pattern)
+      // Extract rating
       let rating: number | undefined;
       const ratingMatch = trimmed.match(/(\d)\s*$/);
       if (ratingMatch) {
         rating = parseInt(ratingMatch[1]);
       } else {
-        // Look for star ratings
         const starMatch = trimmed.match(/★+/);
         if (starMatch) {
           rating = starMatch[0].length;
         }
       }
       
-      // Clean the review text
+      // Extract review images from the block
+      const imageUrls: string[] = [];
+      const imgMatches = block.matchAll(/!\[.*?\]\((https?:\/\/[^\)]+)\)/g);
+      for (const match of imgMatches) {
+        imageUrls.push(match[1]);
+      }
+      
+      // Clean review text
       let reviewText = trimmed
-        .replace(/\s*\d\s*$/, '') // Remove rating digit at end
-        .replace(/★+/g, '') // Remove stars
+        .replace(/\s*\d\s*$/, '')
+        .replace(/★+/g, '')
+        .replace(/!\[.*?\]\(https?:\/\/[^\)]+\)/g, '') // Remove image markdown
         .trim();
       
-      // Remove author/date line (typically short line at end)
+      // Remove author/date line
       const lines = reviewText.split('\n').filter(l => l.trim());
       if (lines.length > 1 && lines[lines.length - 1].length < 50) {
-        lines.pop(); // Remove last line (likely author/date)
+        lines.pop();
         reviewText = lines.join(' ').trim();
       }
       
-      // Final validation - must be substantial text
+      // Final validation
       if (reviewText.length > 50 && !reviewText.match(/^[\d\s\*\[\]]+$/)) {
         reviews.push({ 
           text: reviewText,
-          rating 
+          rating,
+          images: imageUrls.length > 0 ? imageUrls : undefined
         });
       }
     }
   } else {
-    // Generic review extraction for non-Myntra sites
+    // Generic review extraction
     const reviewSectionMatch = markdown.match(/##?\s*Reviews?([\s\S]*?)(?=##|$)/i);
     if (reviewSectionMatch) {
       const reviewSection = reviewSectionMatch[1];
@@ -367,6 +449,106 @@ function extractReviews(markdown: string, html: string, isMyntra = false): Array
   }
 
   return reviews;
+}
+
+function extractProductImages(html: string, metadata: any): string[] {
+  const images: string[] = [];
+  
+  // Add OG image first
+  if (metadata.ogImage) images.push(metadata.ogImage);
+  if (metadata.image && metadata.image !== metadata.ogImage) images.push(metadata.image);
+  
+  // Extract all product images from HTML (look for common patterns)
+  const imgRegex = /<img[^>]+src=["']([^"']+)["'][^>]*>/gi;
+  let match;
+  while ((match = imgRegex.exec(html)) !== null) {
+    const src = match[1];
+    // Filter for product images (usually contain 'product' or have specific dimensions)
+    if (src.includes('product') || src.includes('image') || src.includes('assets.myntra.com')) {
+      if (!images.includes(src)) {
+        images.push(src);
+      }
+    }
+  }
+  
+  return images.slice(0, 10); // Limit to first 10 images
+}
+
+function extractRatingInfo(markdown: string, html: string): { average: string, count: number } {
+  // Look for rating patterns like "4.5 (1234 ratings)"
+  const ratingPattern = /(\d+\.?\d*)\s*(?:★|\((\d+)\s*(?:rating|review)s?\))/i;
+  const match = markdown.match(ratingPattern) || html.match(ratingPattern);
+  
+  if (match) {
+    return {
+      average: match[1] || '0',
+      count: parseInt(match[2] || '0')
+    };
+  }
+  
+  return { average: '0', count: 0 };
+}
+
+function extractSizeChart(markdown: string, html: string): string | null {
+  // Look for size chart tables or size guide sections
+  const sizeChartMatch = markdown.match(/##?\s*Size\s*(?:Chart|Guide)([\s\S]*?)(?=##|$)/i);
+  if (sizeChartMatch) {
+    return sizeChartMatch[1].trim();
+  }
+  
+  // Look for table with size information
+  const tableMatch = markdown.match(/\|[^\n]*(?:Size|Chest|Waist)[^\n]*\|[\s\S]*?\n\n/i);
+  if (tableMatch) {
+    return tableMatch[0].trim();
+  }
+  
+  return null;
+}
+
+function extractProductDetails(markdown: string, html: string): { summary: string, specifications: Record<string, string> } {
+  // Extract product details summary
+  let summary = '';
+  const detailsMatch = markdown.match(/##?\s*(?:Product\s*)?Details?([\s\S]*?)(?=##|$)/i);
+  if (detailsMatch) {
+    const detailsText = detailsMatch[1].trim();
+    summary = detailsText.split('\n\n')[0] || detailsText.substring(0, 500);
+  }
+  
+  // Extract specifications
+  const specs: Record<string, string> = {};
+  const specPatterns = [
+    /(?:^|\n)\*?\*?([^:\n]+):\s*([^\n]+)/g,
+    /\|([^|]+)\|([^|]+)\|/g,
+  ];
+
+  for (const pattern of specPatterns) {
+    let match;
+    while ((match = pattern.exec(markdown)) !== null) {
+      const key = match[1]?.trim();
+      const value = match[2]?.trim();
+      if (key && value && key.length < 50 && !key.includes('---')) {
+        specs[key] = value;
+      }
+    }
+  }
+  
+  return { summary, specifications: specs };
+}
+
+function extractSizeAndFit(markdown: string, html: string): string | null {
+  const sizeAndFitMatch = markdown.match(/##?\s*Size\s*(?:and|&)\s*Fit([\s\S]*?)(?=##|$)/i);
+  if (sizeAndFitMatch) {
+    return sizeAndFitMatch[1].trim();
+  }
+  return null;
+}
+
+function extractMaterialAndCare(markdown: string, html: string): string | null {
+  const materialMatch = markdown.match(/##?\s*Material\s*(?:and|&)\s*Care([\s\S]*?)(?=##|$)/i);
+  if (materialMatch) {
+    return materialMatch[1].trim();
+  }
+  return null;
 }
 
 function extractSpecs(markdown: string, html: string): Record<string, string> {
