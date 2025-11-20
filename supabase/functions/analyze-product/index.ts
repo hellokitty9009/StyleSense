@@ -14,7 +14,7 @@ serve(async (req) => {
 
   try {
     const { productData, userProfile } = await req.json();
-    console.log('Analyzing product:', productData.name);
+    console.log('Analyzing product:', productData.productTitle);
     console.log('User profile:', { gender: userProfile.gender, bodyType: userProfile.body_type });
 
     if (!productData || !userProfile) {
@@ -59,22 +59,22 @@ Based only on the product details provided (reviews, FAQs, specs), generate a st
 - Favorite Brands: ${userProfile.brands?.join(', ') || 'Not specified'}
 
 Product Information:
-Product Name: ${productData.name}
+Product Name: ${productData.productTitle}
 Brand: ${productData.brand || 'Not specified'}
 Price: ${productData.price || 'Not specified'}
-Description: ${productData.description}
+Description: ${productData.productDetailsSummary || 'Not specified'}
+Size Chart: ${productData.sizeChart || 'Not available'}
+Size and Fit: ${productData.sizeAndFit || 'Not available'}
+Material & Care: ${productData.materialAndCare || 'Not available'}
 
-Reviews (${productData.reviews.length} found):
-${productData.reviews.map((r: any, i: number) => `Review ${i + 1}: ${r.text}`).join('\n') || 'No reviews available'}
+Reviews (${productData.detailedReviews?.length || 0} found):
+${(productData.detailedReviews || []).map((r: any, i: number) => `Review ${i + 1}: ${r.text}${r.rating ? ` (Rating: ${r.rating}/5)` : ''}`).join('\n') || 'No reviews available'}
 
 Specifications:
-${Object.entries(productData.specs || {}).map(([k, v]) => `${k}: ${v}`).join('\n') || 'No specifications available'}
-
-FAQs:
-${productData.faqs.map((f: any) => `Q: ${f.question}\nA: ${f.answer}`).join('\n\n') || 'No FAQs available'}
+${Object.entries(productData.specifications || {}).map(([k, v]) => `${k}: ${v}`).join('\n') || 'No specifications available'}
 
 Additional Content:
-${productData.rawContent?.markdown?.substring(0, 5000) || 'No additional content'}
+${productData.rawContent?.productPage?.markdown?.substring(0, 5000) || 'No additional content'}
 
 Analyze this product and provide your recommendations.`;
 

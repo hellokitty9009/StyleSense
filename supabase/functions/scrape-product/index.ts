@@ -1,5 +1,10 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
+// Declare EdgeRuntime global for background tasks
+declare const EdgeRuntime: {
+  waitUntil(promise: Promise<any>): void;
+};
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -100,66 +105,61 @@ serve(async (req) => {
         );
       }
 
-      // Handle reviews page response (attempt pagination)
+      // Handle reviews page response
       if (reviewsResponse.status === 'fulfilled' && reviewsResponse.value.ok) {
         const firstReviewsPage = await reviewsResponse.value.json();
         allReviewsData.push(firstReviewsPage);
-      console.log('First reviews page scraped successfully');
+        console.log('First reviews page scraped successfully');
 
-      // Try to scrape additional pages (Myntra typically has paginated reviews)
-      // Limit to 4 pages max to avoid timeout (each page takes ~5-7 seconds)
-      const maxPages = 4;
-      const startTime = Date.now();
-      const maxTimeMs = 45000; // 45 seconds max for pagination
-      
-      for (let page = 2; page <= maxPages; page++) {
-        // Check if we're approaching timeout
-        if (Date.now() - startTime > maxTimeMs) {
-          console.log(`Stopping pagination at page ${page} due to time limit`);
-          break;
-        }
-          const pageUrl = `${reviewsUrl}?page=${page}`;
-          console.log(`Attempting to scrape reviews page ${page}:`, pageUrl);
+        // Background task to scrape additional review pages
+        // This runs after we return the response, avoiding timeout
+        const scrapeAdditionalReviews = async () => {
+          console.log('Starting background review scraping...');
+          const maxPages = 10;
           
-          try {
-            const pageResponse = await fetch('https://api.firecrawl.dev/v1/scrape', {
-              method: 'POST',
-              headers: {
-                'Authorization': `Bearer ${FIRECRAWL_API_KEY}`,
-                'Content-Type': 'application/json',
-              },
-              body: JSON.stringify({
-                url: pageUrl,
-                formats: ['markdown', 'html'],
-                onlyMainContent: true,
-                waitFor: 2000,
-              }),
-            });
+          for (let page = 2; page <= maxPages; page++) {
+            const pageUrl = `${reviewsUrl}?page=${page}`;
+            console.log(`Background scraping reviews page ${page}:`, pageUrl);
+            
+            try {
+              const pageResponse = await fetch('https://api.firecrawl.dev/v1/scrape', {
+                method: 'POST',
+                headers: {
+                  'Authorization': `Bearer ${FIRECRAWL_API_KEY}`,
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                  url: pageUrl,
+                  formats: ['markdown', 'html'],
+                  onlyMainContent: true,
+                  waitFor: 2000,
+                }),
+              });
 
-            if (pageResponse.ok) {
-              const pageData = await pageResponse.json();
-              const pageMarkdown = pageData.data?.markdown || '';
-              
-              // Check if this page has new reviews (not just repeated content)
-              const pageReviews = extractReviews(pageMarkdown, pageData.data?.html || '', true);
-              if (pageReviews.length > 0) {
-                allReviewsData.push(pageData);
-                console.log(`Page ${page}: Found ${pageReviews.length} reviews`);
+              if (pageResponse.ok) {
+                const pageData = await pageResponse.json();
+                const pageReviews = extractReviews(pageData.data?.markdown || '', pageData.data?.html || '', true);
+                
+                if (pageReviews.length === 0) {
+                  console.log(`Background: No more reviews found on page ${page}, stopping`);
+                  break;
+                }
+                
+                console.log(`Background: Page ${page} found ${pageReviews.length} reviews`);
               } else {
-                console.log(`Page ${page}: No more reviews found, stopping pagination`);
+                console.log(`Background: Failed to scrape page ${page}, status:`, pageResponse.status);
                 break;
               }
-            } else {
-              console.log(`Page ${page}: Failed to fetch, stopping pagination`);
+            } catch (error) {
+              console.error(`Background: Error scraping page ${page}:`, error);
               break;
             }
-          } catch (error) {
-            console.error(`Error scraping page ${page}:`, error);
-            break;
           }
-        }
-        
-        console.log(`Total reviews pages scraped: ${allReviewsData.length}`);
+          console.log('Background review scraping completed');
+        };
+
+        // Schedule background task - runs after response is sent
+        EdgeRuntime.waitUntil(scrapeAdditionalReviews());
       } else {
         console.warn('Failed to scrape reviews page, continuing with main page data only');
       }
