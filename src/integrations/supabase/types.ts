@@ -97,6 +97,7 @@ export type Database = {
       user_profiles: {
         Row: {
           body_type: string
+          bottom_wear_size: string
           brands: string[]
           budget_range: string
           created_at: string
@@ -106,13 +107,14 @@ export type Database = {
           id: string
           preferred_fit: string
           style_preferences: string[] | null
+          top_wear_size: string
           updated_at: string
           user_id: string | null
-          usual_size: string
           weight: number | null
         }
         Insert: {
           body_type: string
+          bottom_wear_size: string
           brands?: string[]
           budget_range: string
           created_at?: string
@@ -122,13 +124,14 @@ export type Database = {
           id?: string
           preferred_fit: string
           style_preferences?: string[] | null
+          top_wear_size: string
           updated_at?: string
           user_id?: string | null
-          usual_size: string
           weight?: number | null
         }
         Update: {
           body_type?: string
+          bottom_wear_size?: string
           brands?: string[]
           budget_range?: string
           created_at?: string
@@ -138,9 +141,9 @@ export type Database = {
           id?: string
           preferred_fit?: string
           style_preferences?: string[] | null
+          top_wear_size?: string
           updated_at?: string
           user_id?: string | null
-          usual_size?: string
           weight?: number | null
         }
         Relationships: []

@@ -54,7 +54,8 @@ Based only on the product details provided (reviews, FAQs, specs), generate a st
 - Weight: ${userProfile.weight || 'Not specified'}
 - Body Type: ${userProfile.body_type}
 - Preferred Fit: ${userProfile.preferred_fit}
-- Usual Size: ${userProfile.usual_size}
+- Top Wear Size: ${userProfile.top_wear_size}
+- Bottom Wear Size: ${userProfile.bottom_wear_size}
 - Style Preferences: ${userProfile.style_preferences?.join(', ') || 'Not specified'}
 - Favorite Brands: ${userProfile.brands?.join(', ') || 'Not specified'}
 

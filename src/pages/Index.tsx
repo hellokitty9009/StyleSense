@@ -15,8 +15,10 @@ import { ProfileMenu } from "@/components/auth/ProfileMenu";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
-const MEN_SIZES = ["30", "32", "34", "36", "38", "40", "42"];
-const WOMEN_SIZES = ["XS", "S", "M", "L", "XL", "XXL"];
+const MEN_TOPWEAR_SIZES = Array.from({length: 15}, (_, i) => (36 + i).toString());
+const MEN_BOTTOMWEAR_SIZES = Array.from({length: 17}, (_, i) => (28 + i).toString());
+const WOMEN_TOPWEAR_SIZES = ["XS", "S", "M", "L", "XL", "2XL", "3XL"];
+const WOMEN_BOTTOMWEAR_SIZES = Array.from({length: 15}, (_, i) => (24 + i).toString());
 
 const Index = () => {
   const navigate = useNavigate();
@@ -27,7 +29,7 @@ const Index = () => {
   const form = useForm<QuickProfileFormData>({
     resolver: zodResolver(quickProfileSchema),
     defaultValues: {
-      gender: (profile?.gender as 'men' | 'women' | 'unisex') || 'men',
+      gender: (profile?.gender as 'men' | 'women') || 'men',
       height: {
         value: profile?.height?.value || 0,
         unit: (profile?.height?.unit as 'ft' | 'cm') || 'ft'
@@ -35,7 +37,8 @@ const Index = () => {
       weight: profile?.weight,
       bodyType: (profile?.bodyType as 'slim' | 'athletic' | 'average' | 'curvy' | 'stocky') || 'average',
       preferredFit: (profile?.preferredFit as 'slim' | 'regular' | 'relaxed' | 'oversized') || 'regular',
-      usualSize: profile?.usualSize || ""
+      topWearSize: profile?.topWearSize || "",
+      bottomWearSize: profile?.bottomWearSize || ""
     }
   });
 
@@ -51,7 +54,7 @@ const Index = () => {
 
         if (userProfile) {
           form.reset({
-            gender: userProfile.gender as 'men' | 'women' | 'unisex',
+            gender: userProfile.gender as 'men' | 'women',
             height: {
               value: userProfile.height_value,
               unit: userProfile.height_unit as 'ft' | 'cm'
@@ -59,7 +62,8 @@ const Index = () => {
             weight: userProfile.weight || undefined,
             bodyType: userProfile.body_type as any,
             preferredFit: userProfile.preferred_fit as any,
-            usualSize: userProfile.usual_size
+            topWearSize: userProfile.top_wear_size || "",
+            bottomWearSize: userProfile.bottom_wear_size || ""
           });
           setHeightUnit(userProfile.height_unit as 'ft' | 'cm');
         }
@@ -83,7 +87,8 @@ const Index = () => {
       weight: data.weight,
       bodyType: data.bodyType,
       preferredFit: data.preferredFit,
-      usualSize: data.usualSize
+      topWearSize: data.topWearSize,
+      bottomWearSize: data.bottomWearSize
     };
     saveQuickProfile(profileData);
     navigate("/style-brands");
@@ -135,10 +140,6 @@ const Index = () => {
                         <div className="flex items-center space-x-2">
                           <RadioGroupItem value="women" id="women" />
                           <label htmlFor="women" className="cursor-pointer">Women</label>
-                        </div>
-                        <div className="flex items-center space-x-2">
-                          <RadioGroupItem value="unisex" id="unisex" />
-                          <label htmlFor="unisex" className="cursor-pointer">Unisex</label>
                         </div>
                       </RadioGroup>
                     </FormControl>
@@ -266,18 +267,43 @@ const Index = () => {
 
               <FormField
                 control={form.control}
-                name="usualSize"
+                name="topWearSize"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Usual Size *</FormLabel>
+                    <FormLabel>Top Wear Size *</FormLabel>
                     <Select onValueChange={field.onChange} value={field.value}>
                       <FormControl>
                         <SelectTrigger>
-                          <SelectValue placeholder="Select your size" />
+                          <SelectValue placeholder="Select size" />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        {(watchGender === 'men' ? MEN_SIZES : WOMEN_SIZES).map((size) => (
+                        {(watchGender === 'men' ? MEN_TOPWEAR_SIZES : WOMEN_TOPWEAR_SIZES).map((size) => (
+                          <SelectItem key={size} value={size}>
+                            {size}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="bottomWearSize"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Bottom Wear Size (Waist) *</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select waist size" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {(watchGender === 'men' ? MEN_BOTTOMWEAR_SIZES : WOMEN_BOTTOMWEAR_SIZES).map((size) => (
                           <SelectItem key={size} value={size}>
                             {size}
                           </SelectItem>
