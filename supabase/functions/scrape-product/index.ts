@@ -66,7 +66,7 @@ serve(async (req) => {
             url: productUrl,
             formats: ['markdown', 'html'],
             onlyMainContent: true,
-            waitFor: 3000,
+            waitFor: 2000,
           }),
         }),
         fetch('https://api.firecrawl.dev/v1/scrape', {
@@ -79,16 +79,7 @@ serve(async (req) => {
             url: reviewsUrl,
             formats: ['markdown', 'html'],
             onlyMainContent: true,
-            waitFor: 5000,
-            actions: [
-              { type: 'wait', milliseconds: 2000 },
-              { type: 'scroll', direction: 'down', amount: 3000 },
-              { type: 'wait', milliseconds: 2000 },
-              { type: 'scroll', direction: 'down', amount: 3000 },
-              { type: 'wait', milliseconds: 2000 },
-              { type: 'scroll', direction: 'down', amount: 3000 },
-              { type: 'wait', milliseconds: 2000 },
-            ],
+            waitFor: 2000,
           }),
         }),
       ]);
