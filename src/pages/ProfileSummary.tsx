@@ -48,7 +48,8 @@ const ProfileSummary = () => {
           weight: profile.weight,
           body_type: profile.bodyType,
           preferred_fit: profile.preferredFit,
-          usual_size: profile.usualSize,
+          top_wear_size: profile.topWearSize || '',
+          bottom_wear_size: profile.bottomWearSize || '',
           brands: profile.brands || [],
           budget_range: profile.budgetRange || '',
           style_preferences: profile.stylePreferences || []
@@ -133,8 +134,12 @@ const ProfileSummary = () => {
                   <span className="font-medium capitalize">{profile.preferredFit}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Usual size:</span>
-                  <span className="font-medium">{profile.usualSize}</span>
+                  <span className="text-muted-foreground">Top wear size:</span>
+                  <span className="font-medium">{profile.topWearSize}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Bottom wear size:</span>
+                  <span className="font-medium">{profile.bottomWearSize}</span>
                 </div>
               </div>
             </div>

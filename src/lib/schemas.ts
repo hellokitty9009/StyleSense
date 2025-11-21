@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const quickProfileSchema = z.object({
-  gender: z.enum(['men', 'women', 'unisex']),
+  gender: z.enum(['men', 'women']),
   height: z.object({
     value: z.number().min(1, "Height is required"),
     unit: z.enum(['ft', 'cm'])
@@ -9,7 +9,8 @@ export const quickProfileSchema = z.object({
   weight: z.number().optional(),
   bodyType: z.enum(['slim', 'athletic', 'average', 'curvy', 'stocky']),
   preferredFit: z.enum(['slim', 'regular', 'relaxed', 'oversized']),
-  usualSize: z.string().min(1, "Size is required")
+  topWearSize: z.string().min(1, "Top wear size is required"),
+  bottomWearSize: z.string().min(1, "Bottom wear size is required")
 });
 
 export const styleBrandsSchema = z.object({
