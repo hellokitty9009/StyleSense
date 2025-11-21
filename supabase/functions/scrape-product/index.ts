@@ -66,7 +66,7 @@ serve(async (req) => {
             url: productUrl,
             formats: ['markdown', 'html'],
             onlyMainContent: true,
-            waitFor: 2000,
+            waitFor: 3000,
           }),
         }),
         fetch('https://api.firecrawl.dev/v1/scrape', {
@@ -79,7 +79,7 @@ serve(async (req) => {
             url: reviewsUrl,
             formats: ['markdown', 'html'],
             onlyMainContent: true,
-            waitFor: 2000,
+            waitFor: 8000,
           }),
         }),
       ]);
