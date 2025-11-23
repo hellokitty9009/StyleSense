@@ -226,7 +226,7 @@ const AnalysisResult = () => {
         <div className="flex justify-between items-center mb-6">
           <Button
             variant="ghost"
-            onClick={() => navigate("/product-analysis")}
+            onClick={() => navigate("/analyze")}
           >
             <ArrowLeft className="w-4 h-4 mr-2" />
             Analyze Another
@@ -392,10 +392,10 @@ const AnalysisResult = () => {
 
         {/* Action Buttons */}
         <div className="flex gap-4 justify-center">
-          <Button onClick={() => navigate("/product-analysis")} size="lg">
+          <Button onClick={() => navigate("/analyze")} size="lg">
             Analyze Another Product
           </Button>
-          <Button onClick={() => navigate("/summary")} variant="outline" size="lg">
+          <Button onClick={() => navigate("/")} variant="outline" size="lg">
             Back to Profile
           </Button>
         </div>
