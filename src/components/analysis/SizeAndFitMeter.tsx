@@ -24,49 +24,43 @@ export const SizeAndFitMeter = ({ score }: SizeAndFitMeterProps) => {
     <div className="flex flex-col items-center">
       <div className="relative w-48 h-24">
         <svg viewBox="0 0 200 100" className="w-full h-full">
-          {/* Background arc */}
+          {/* Red zone (0-60%) */}
           <path
-            d="M 10 90 A 80 80 0 0 1 190 90"
-            fill="none"
-            stroke="hsl(var(--muted))"
-            strokeWidth="20"
-            strokeLinecap="round"
-          />
-          
-          {/* Colored segments */}
-          <path
-            d="M 10 90 A 80 80 0 0 1 70 20"
+            d="M 10 90 A 80 80 0 0 1 82 24"
             fill="none"
             stroke="hsl(var(--chart-1))"
             strokeWidth="20"
             strokeLinecap="round"
-            opacity="0.3"
           />
+          
+          {/* Yellow zone (60-80%) */}
           <path
-            d="M 70 20 A 80 80 0 0 1 130 20"
+            d="M 82 24 A 80 80 0 0 1 145 12"
             fill="none"
             stroke="hsl(var(--chart-3))"
             strokeWidth="20"
             strokeLinecap="round"
-            opacity="0.3"
           />
+          
+          {/* Green zone (80-100%) */}
           <path
-            d="M 130 20 A 80 80 0 0 1 190 90"
+            d="M 145 12 A 80 80 0 0 1 190 90"
             fill="none"
             stroke="hsl(var(--chart-2))"
             strokeWidth="20"
             strokeLinecap="round"
-            opacity="0.3"
           />
           
-          {/* Progress arc */}
+          {/* Progress overlay */}
           <path
             d="M 10 90 A 80 80 0 0 1 190 90"
             fill="none"
             stroke={getColor()}
-            strokeWidth="20"
+            strokeWidth="22"
             strokeLinecap="round"
             strokeDasharray={`${(angle / 180) * 251.2} 251.2`}
+            opacity="0.8"
+            className="transition-all duration-1000 ease-out"
           />
           
           {/* Center dot */}
@@ -93,6 +87,22 @@ export const SizeAndFitMeter = ({ score }: SizeAndFitMeterProps) => {
         </div>
         <div className="text-sm text-muted-foreground mt-1">
           {getLabel()}
+        </div>
+      </div>
+      
+      {/* Zone labels */}
+      <div className="flex justify-between items-center w-48 mt-3 text-xs">
+        <div className="flex items-center gap-1">
+          <div className="w-3 h-3 rounded-full" style={{ backgroundColor: "hsl(var(--chart-1))" }} />
+          <span className="text-muted-foreground">Fair (0-60%)</span>
+        </div>
+        <div className="flex items-center gap-1">
+          <div className="w-3 h-3 rounded-full" style={{ backgroundColor: "hsl(var(--chart-3))" }} />
+          <span className="text-muted-foreground">Good (60-80%)</span>
+        </div>
+        <div className="flex items-center gap-1">
+          <div className="w-3 h-3 rounded-full" style={{ backgroundColor: "hsl(var(--chart-2))" }} />
+          <span className="text-muted-foreground">Excellent (80%+)</span>
         </div>
       </div>
     </div>
