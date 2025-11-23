@@ -51,18 +51,6 @@ export const SizeAndFitMeter = ({ score }: SizeAndFitMeterProps) => {
             strokeLinecap="round"
           />
           
-          {/* Progress overlay */}
-          <path
-            d="M 10 90 A 80 80 0 0 1 190 90"
-            fill="none"
-            stroke={getColor()}
-            strokeWidth="22"
-            strokeLinecap="round"
-            strokeDasharray={`${(angle / 180) * 251.2} 251.2`}
-            opacity="0.8"
-            className="transition-all duration-1000 ease-out"
-          />
-          
           {/* Center dot */}
           <circle cx="100" cy="90" r="8" fill="hsl(var(--foreground))" />
           
