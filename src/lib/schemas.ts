@@ -10,7 +10,15 @@ export const quickProfileSchema = z.object({
   bodyType: z.enum(['slim', 'athletic', 'average', 'curvy', 'stocky']),
   preferredFit: z.enum(['slim', 'regular', 'relaxed', 'oversized']),
   topWearSize: z.string().min(1, "Top wear size is required"),
-  bottomWearSize: z.string().min(1, "Bottom wear size is required")
+  topWearMeasurement: z.object({
+    value: z.number().optional(),
+    unit: z.enum(['in', 'cm'])
+  }).optional(),
+  bottomWearSize: z.string().min(1, "Bottom wear size is required"),
+  bottomWearMeasurement: z.object({
+    value: z.number().optional(),
+    unit: z.enum(['in', 'cm'])
+  }).optional()
 });
 
 export const styleBrandsSchema = z.object({
