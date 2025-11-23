@@ -15,9 +15,30 @@ import { ProfileMenu } from "@/components/auth/ProfileMenu";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
-const MEN_TOPWEAR_SIZES = Array.from({length: 15}, (_, i) => (36 + i).toString());
+const MEN_TOPWEAR_SIZES = ["XS", "S", "M", "L", "XL", "XXL", "3XL", "4XL"];
+const MEN_TOPWEAR_RANGES: Record<string, string> = {
+  "XS": "34-36",
+  "S": "36-38",
+  "M": "38-40",
+  "L": "40-42",
+  "XL": "42-44",
+  "XXL": "44-46",
+  "3XL": "46-48",
+  "4XL": "48-50"
+};
+
+const WOMEN_TOPWEAR_SIZES = ["XS", "S", "M", "L", "XL", "XXL", "3XL"];
+const WOMEN_TOPWEAR_RANGES: Record<string, string> = {
+  "XS": "32-34",
+  "S": "34-36",
+  "M": "36-38",
+  "L": "38-40",
+  "XL": "40-42",
+  "XXL": "42-44",
+  "3XL": "44-46"
+};
+
 const MEN_BOTTOMWEAR_SIZES = Array.from({length: 17}, (_, i) => (28 + i).toString());
-const WOMEN_TOPWEAR_SIZES = ["XS", "S", "M", "L", "XL", "2XL", "3XL"];
 const WOMEN_BOTTOMWEAR_SIZES = Array.from({length: 15}, (_, i) => (24 + i).toString());
 
 const Index = () => {
@@ -268,26 +289,31 @@ const Index = () => {
               <FormField
                 control={form.control}
                 name="topWearSize"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Top Wear Size *</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select size" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {(watchGender === 'men' ? MEN_TOPWEAR_SIZES : WOMEN_TOPWEAR_SIZES).map((size) => (
-                          <SelectItem key={size} value={size}>
-                            {size}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
+                render={({ field }) => {
+                  const sizes = watchGender === 'men' ? MEN_TOPWEAR_SIZES : WOMEN_TOPWEAR_SIZES;
+                  const ranges = watchGender === 'men' ? MEN_TOPWEAR_RANGES : WOMEN_TOPWEAR_RANGES;
+                  
+                  return (
+                    <FormItem>
+                      <FormLabel>Top Wear Size *</FormLabel>
+                      <Select onValueChange={field.onChange} value={field.value}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select size" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent className="bg-background z-50">
+                          {sizes.map((size) => (
+                            <SelectItem key={size} value={size}>
+                              {size} ({ranges[size]})
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  );
+                }}
               />
 
               <FormField
@@ -302,7 +328,7 @@ const Index = () => {
                           <SelectValue placeholder="Select waist size" />
                         </SelectTrigger>
                       </FormControl>
-                      <SelectContent>
+                      <SelectContent className="bg-background z-50">
                         {(watchGender === 'men' ? MEN_BOTTOMWEAR_SIZES : WOMEN_BOTTOMWEAR_SIZES).map((size) => (
                           <SelectItem key={size} value={size}>
                             {size}
