@@ -244,36 +244,26 @@ const AnalysisResult = () => {
             <div className="flex-1">
               <h3 className="text-xl font-semibold mb-4">Size and Fit Analysis</h3>
               
-              {/* Size Analysis Section */}
-              <div className="mb-6">
-                <div className="flex items-center gap-2 mb-3">
-                  <h4 className="font-semibold">Sizing</h4>
-                  <Badge className={getSizeBadgeColor()}>{getSizeText()}</Badge>
-                  {getConfidenceBadge(analysis.size_analysis.confidence)}
-                </div>
-                <p className="mb-3">{analysis.size_analysis.summary}</p>
+              <div className="flex items-center gap-2 mb-3">
+                <Badge className={getSizeBadgeColor()}>{getSizeText()}</Badge>
+                {getConfidenceBadge(analysis.size_analysis.confidence)}
+              </div>
+              
+              <p className="mb-3">{analysis.size_analysis.summary}</p>
+              <p className="mb-4">{analysis.fit_analysis.summary}</p>
+              
+              <div className="space-y-3">
                 <div className="bg-muted p-4 rounded-lg">
                   <p className="font-medium text-sm mb-1">Sizing Guidance:</p>
                   <p className="text-sm">{analysis.size_analysis.guidance}</p>
                 </div>
-              </div>
-
-              {/* Fit Analysis Section */}
-              <div>
-                <div className="flex items-center gap-2 mb-3">
-                  <h4 className="font-semibold">Fit</h4>
-                  {getConfidenceBadge(analysis.fit_analysis.confidence)}
+                <div className="bg-muted p-4 rounded-lg">
+                  <p className="font-medium text-sm mb-1">Match for Your Profile:</p>
+                  <p className="text-sm">{analysis.fit_analysis.persona_match}</p>
                 </div>
-                <p className="mb-3">{analysis.fit_analysis.summary}</p>
-                <div className="space-y-3">
-                  <div className="bg-muted p-4 rounded-lg">
-                    <p className="font-medium text-sm mb-1">Match for Your Profile:</p>
-                    <p className="text-sm">{analysis.fit_analysis.persona_match}</p>
-                  </div>
-                  <div className="bg-muted p-4 rounded-lg">
-                    <p className="font-medium text-sm mb-1">Comfort:</p>
-                    <p className="text-sm">{analysis.fit_analysis.comfort}</p>
-                  </div>
+                <div className="bg-muted p-4 rounded-lg">
+                  <p className="font-medium text-sm mb-1">Comfort:</p>
+                  <p className="text-sm">{analysis.fit_analysis.comfort}</p>
                 </div>
               </div>
             </div>
@@ -290,13 +280,14 @@ const AnalysisResult = () => {
             <div className="flex-1">
               <h3 className="text-xl font-semibold mb-4">Material Quality and Authenticity Check</h3>
               
-              {/* Material Quality Section */}
-              <div className="mb-6">
-                <div className="flex items-center gap-2 mb-3">
-                  <h4 className="font-semibold">Material Quality</h4>
-                  {getConfidenceBadge(analysis.material_quality.confidence)}
-                </div>
-                <p className="mb-3">{analysis.material_quality.summary}</p>
+              <div className="flex items-center gap-2 mb-3">
+                {getConfidenceBadge(analysis.material_quality.confidence)}
+              </div>
+              
+              <p className="mb-3">{analysis.material_quality.summary}</p>
+              <p className="mb-4">{analysis.authenticity.summary}</p>
+              
+              <div className="space-y-3 mb-4">
                 <div className="grid md:grid-cols-2 gap-4">
                   <div className="bg-muted p-4 rounded-lg">
                     <p className="font-medium text-sm mb-1">Feel & Comfort:</p>
@@ -308,43 +299,34 @@ const AnalysisResult = () => {
                   </div>
                 </div>
               </div>
-
-              {/* Authenticity Section */}
-              <div>
-                <div className="flex items-center gap-2 mb-3">
-                  <h4 className="font-semibold">Authenticity</h4>
-                  {getConfidenceBadge(analysis.authenticity.confidence)}
+              
+              {analysis.authenticity.positive_signals.length > 0 && (
+                <div className="bg-green-50 dark:bg-green-950 p-4 rounded-lg mb-3">
+                  <p className="font-medium text-sm mb-2 text-green-800 dark:text-green-200">✓ Positive Signals:</p>
+                  <ul className="space-y-1">
+                    {analysis.authenticity.positive_signals.map((signal, idx) => (
+                      <li key={idx} className="text-sm text-green-700 dark:text-green-300">• {signal}</li>
+                    ))}
+                  </ul>
                 </div>
-                <p className="mb-4">{analysis.authenticity.summary}</p>
-                
-                {analysis.authenticity.positive_signals.length > 0 && (
-                  <div className="bg-green-50 dark:bg-green-950 p-4 rounded-lg mb-3">
-                    <p className="font-medium text-sm mb-2 text-green-800 dark:text-green-200">✓ Positive Signals:</p>
-                    <ul className="space-y-1">
-                      {analysis.authenticity.positive_signals.map((signal, idx) => (
-                        <li key={idx} className="text-sm text-green-700 dark:text-green-300">• {signal}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-                
-                {analysis.authenticity.concerns.length > 0 && (
-                  <div className="bg-red-50 dark:bg-red-950 p-4 rounded-lg">
-                    <p className="font-medium text-sm mb-2 text-red-800 dark:text-red-200">⚠ Concerns:</p>
-                    <ul className="space-y-1">
-                      {analysis.authenticity.concerns.map((concern, idx) => (
-                        <li key={idx} className="text-sm text-red-700 dark:text-red-300">• {concern}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
+              )}
+              
+              {analysis.authenticity.concerns.length > 0 && (
+                <div className="bg-red-50 dark:bg-red-950 p-4 rounded-lg">
+                  <p className="font-medium text-sm mb-2 text-red-800 dark:text-red-200">⚠ Concerns:</p>
+                  <ul className="space-y-1">
+                    {analysis.authenticity.concerns.map((concern, idx) => (
+                      <li key={idx} className="text-sm text-red-700 dark:text-red-300">• {concern}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
-                {analysis.authenticity.concerns.length === 0 && (
-                  <div className="bg-muted p-4 rounded-lg text-center">
-                    <p className="text-sm text-muted-foreground">No quality concerns found</p>
-                  </div>
-                )}
-              </div>
+              {analysis.authenticity.concerns.length === 0 && analysis.authenticity.positive_signals.length === 0 && (
+                <div className="bg-muted p-4 rounded-lg text-center">
+                  <p className="text-sm text-muted-foreground">No specific concerns or signals identified</p>
+                </div>
+              )}
             </div>
           </div>
         </Card>
