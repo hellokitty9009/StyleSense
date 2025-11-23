@@ -7,6 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { ProfileMenu } from "@/components/auth/ProfileMenu";
 import { ArrowLeft, CheckCircle2, AlertCircle, XCircle, Ruler, Shirt, Package, Shield, ExternalLink } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { SizeAndFitMeter } from "@/components/analysis/SizeAndFitMeter";
+import { QualityShieldMeter } from "@/components/analysis/QualityShieldMeter";
 
 interface Analysis {
   id: string;
@@ -171,6 +173,53 @@ const AnalysisResult = () => {
     return <Badge className={`${colors[confidence as keyof typeof colors]} ml-2`}>{confidence} confidence</Badge>;
   };
 
+  // Calculate Size and Fit score
+  const calculateSizeAndFitScore = () => {
+    let score = 50; // Base score
+    
+    // Confidence contributes 40 points
+    const confidenceScores = { high: 40, medium: 25, low: 10 };
+    score += confidenceScores[analysis.size_analysis.confidence as keyof typeof confidenceScores] || 0;
+    
+    // True to size is better
+    if (analysis.size_analysis.runs === 'true_to_size') {
+      score += 20;
+    } else {
+      score += 10;
+    }
+    
+    // Fit analysis confidence contributes
+    score += (confidenceScores[analysis.fit_analysis.confidence as keyof typeof confidenceScores] || 0) * 0.5;
+    
+    return Math.min(Math.round(score), 100);
+  };
+
+  // Calculate Quality and Authenticity score
+  const calculateQualityScore = () => {
+    let score = 50; // Base score
+    
+    // Material quality confidence contributes 30 points
+    const confidenceScores = { high: 30, medium: 20, low: 10 };
+    score += confidenceScores[analysis.material_quality.confidence as keyof typeof confidenceScores] || 0;
+    
+    // Authenticity confidence contributes 30 points
+    score += confidenceScores[analysis.authenticity.confidence as keyof typeof confidenceScores] || 0;
+    
+    // Positive signals vs concerns
+    const positiveCount = analysis.authenticity.positive_signals.length;
+    const concernCount = analysis.authenticity.concerns.length;
+    
+    if (positiveCount > concernCount) {
+      score += 15;
+    } else if (positiveCount === concernCount && positiveCount > 0) {
+      score += 5;
+    } else if (concernCount > positiveCount) {
+      score -= 10;
+    }
+    
+    return Math.min(Math.max(Math.round(score), 0), 100);
+  };
+
   return (
     <div className="min-h-screen bg-background px-4 py-8">
       <div className="max-w-4xl mx-auto">
@@ -244,6 +293,11 @@ const AnalysisResult = () => {
             <div className="flex-1">
               <h3 className="text-xl font-semibold mb-4">Size and Fit Analysis</h3>
               
+              {/* Speedometer Meter */}
+              <div className="flex justify-center mb-6">
+                <SizeAndFitMeter score={calculateSizeAndFitScore()} />
+              </div>
+              
               <div className="flex items-center gap-2 mb-3">
                 <Badge className={getSizeBadgeColor()}>{getSizeText()}</Badge>
                 {getConfidenceBadge(analysis.size_analysis.confidence)}
@@ -279,6 +333,11 @@ const AnalysisResult = () => {
             </div>
             <div className="flex-1">
               <h3 className="text-xl font-semibold mb-4">Material Quality and Authenticity Check</h3>
+              
+              {/* Shield Meter */}
+              <div className="flex justify-center mb-6">
+                <QualityShieldMeter score={calculateQualityScore()} />
+              </div>
               
               <div className="flex items-center gap-2 mb-3">
                 {getConfidenceBadge(analysis.material_quality.confidence)}
