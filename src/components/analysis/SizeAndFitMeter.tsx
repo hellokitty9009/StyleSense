@@ -24,27 +24,26 @@ export const SizeAndFitMeter = ({ score }: SizeAndFitMeterProps) => {
     <div className="flex flex-col items-center">
       <div className="relative w-48 h-24">
         <svg viewBox="0 0 200 100" className="w-full h-full">
-          {/* Red zone (0-60%) */}
+          {/* Red zone (0-60% = 0-108 degrees) */}
           <path
-            d="M 10 90 A 80 80 0 0 1 82 24"
+            d="M 20 90 A 80 80 0 0 1 86.8 18.4"
             fill="none"
             stroke="hsl(var(--chart-1))"
             strokeWidth="20"
             strokeLinecap="round"
           />
           
-          {/* Yellow zone (60-80%) */}
+          {/* Yellow zone (60-80% = 108-144 degrees) */}
           <path
-            d="M 82 24 A 80 80 0 0 1 145 12"
+            d="M 86.8 18.4 A 80 80 0 0 1 143.2 10"
             fill="none"
             stroke="hsl(var(--chart-3))"
             strokeWidth="20"
-            strokeLinecap="round"
           />
           
-          {/* Green zone (80-100%) */}
+          {/* Green zone (80-100% = 144-180 degrees) */}
           <path
-            d="M 145 12 A 80 80 0 0 1 190 90"
+            d="M 143.2 10 A 80 80 0 0 1 180 90"
             fill="none"
             stroke="hsl(var(--chart-2))"
             strokeWidth="20"
