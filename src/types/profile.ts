@@ -10,7 +10,15 @@ export interface UserProfile {
   bodyType: 'slim' | 'athletic' | 'average' | 'curvy' | 'stocky';
   preferredFit: 'slim' | 'regular' | 'relaxed' | 'oversized';
   topWearSize: string;
+  topWearMeasurement?: {
+    value: number;
+    unit: 'in' | 'cm';
+  };
   bottomWearSize: string;
+  bottomWearMeasurement?: {
+    value: number;
+    unit: 'in' | 'cm';
+  };
   brands: string[];
   budgetRange: string;
   stylePreferences?: string[];
@@ -26,7 +34,15 @@ export interface QuickProfileData {
   bodyType: 'slim' | 'athletic' | 'average' | 'curvy' | 'stocky';
   preferredFit: 'slim' | 'regular' | 'relaxed' | 'oversized';
   topWearSize: string;
+  topWearMeasurement?: {
+    value: number;
+    unit: 'in' | 'cm';
+  };
   bottomWearSize: string;
+  bottomWearMeasurement?: {
+    value: number;
+    unit: 'in' | 'cm';
+  };
 }
 
 export interface StyleBrandsData {

@@ -45,6 +45,8 @@ const Index = () => {
   const navigate = useNavigate();
   const profile = getProfile();
   const [heightUnit, setHeightUnit] = useState<'ft' | 'cm'>('ft');
+  const [topWearUnit, setTopWearUnit] = useState<'in' | 'cm'>('in');
+  const [bottomWearUnit, setBottomWearUnit] = useState<'in' | 'cm'>('in');
   const [loading, setLoading] = useState(true);
   
   const form = useForm<QuickProfileFormData>({
@@ -59,7 +61,9 @@ const Index = () => {
       bodyType: (profile?.bodyType as 'slim' | 'athletic' | 'average' | 'curvy' | 'stocky') || 'average',
       preferredFit: (profile?.preferredFit as 'slim' | 'regular' | 'relaxed' | 'oversized') || 'regular',
       topWearSize: profile?.topWearSize || "",
-      bottomWearSize: profile?.bottomWearSize || ""
+      topWearMeasurement: profile?.topWearMeasurement || { value: undefined, unit: 'in' },
+      bottomWearSize: profile?.bottomWearSize || "",
+      bottomWearMeasurement: profile?.bottomWearMeasurement || { value: undefined, unit: 'in' }
     }
   });
 
@@ -84,9 +88,23 @@ const Index = () => {
             bodyType: userProfile.body_type as any,
             preferredFit: userProfile.preferred_fit as any,
             topWearSize: userProfile.top_wear_size || "",
-            bottomWearSize: userProfile.bottom_wear_size || ""
+            topWearMeasurement: userProfile.top_wear_measurement_value ? {
+              value: userProfile.top_wear_measurement_value,
+              unit: userProfile.top_wear_measurement_unit as 'in' | 'cm'
+            } : { value: undefined, unit: 'in' },
+            bottomWearSize: userProfile.bottom_wear_size || "",
+            bottomWearMeasurement: userProfile.bottom_wear_measurement_value ? {
+              value: userProfile.bottom_wear_measurement_value,
+              unit: userProfile.bottom_wear_measurement_unit as 'in' | 'cm'
+            } : { value: undefined, unit: 'in' }
           });
           setHeightUnit(userProfile.height_unit as 'ft' | 'cm');
+          if (userProfile.top_wear_measurement_unit) {
+            setTopWearUnit(userProfile.top_wear_measurement_unit as 'in' | 'cm');
+          }
+          if (userProfile.bottom_wear_measurement_unit) {
+            setBottomWearUnit(userProfile.bottom_wear_measurement_unit as 'in' | 'cm');
+          }
         }
       }
       setLoading(false);
@@ -109,7 +127,9 @@ const Index = () => {
       bodyType: data.bodyType,
       preferredFit: data.preferredFit,
       topWearSize: data.topWearSize,
-      bottomWearSize: data.bottomWearSize
+      topWearMeasurement: data.topWearMeasurement,
+      bottomWearSize: data.bottomWearSize,
+      bottomWearMeasurement: data.bottomWearMeasurement
     };
     saveQuickProfile(profileData);
     navigate("/style-brands");
@@ -318,6 +338,42 @@ const Index = () => {
 
               <FormField
                 control={form.control}
+                name="topWearMeasurement.value"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Chest/Bust Measurement (optional)</FormLabel>
+                    <div className="flex gap-2">
+                      <FormControl>
+                        <Input 
+                          type="number" 
+                          placeholder={topWearUnit === 'in' ? "38" : "96"}
+                          {...field}
+                          onChange={e => field.onChange(e.target.value ? parseFloat(e.target.value) : undefined)}
+                        />
+                      </FormControl>
+                      <Select 
+                        value={topWearUnit} 
+                        onValueChange={(value: 'in' | 'cm') => {
+                          setTopWearUnit(value);
+                          form.setValue('topWearMeasurement.unit', value);
+                        }}
+                      >
+                        <SelectTrigger className="w-24">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent className="bg-background z-50">
+                          <SelectItem value="in">in</SelectItem>
+                          <SelectItem value="cm">cm</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
                 name="bottomWearSize"
                 render={({ field }) => (
                   <FormItem>
@@ -336,6 +392,42 @@ const Index = () => {
                         ))}
                       </SelectContent>
                     </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="bottomWearMeasurement.value"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Waist Measurement (optional)</FormLabel>
+                    <div className="flex gap-2">
+                      <FormControl>
+                        <Input 
+                          type="number" 
+                          placeholder={bottomWearUnit === 'in' ? "32" : "81"}
+                          {...field}
+                          onChange={e => field.onChange(e.target.value ? parseFloat(e.target.value) : undefined)}
+                        />
+                      </FormControl>
+                      <Select 
+                        value={bottomWearUnit} 
+                        onValueChange={(value: 'in' | 'cm') => {
+                          setBottomWearUnit(value);
+                          form.setValue('bottomWearMeasurement.unit', value);
+                        }}
+                      >
+                        <SelectTrigger className="w-24">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent className="bg-background z-50">
+                          <SelectItem value="in">in</SelectItem>
+                          <SelectItem value="cm">cm</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
                     <FormMessage />
                   </FormItem>
                 )}
