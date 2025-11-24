@@ -88,34 +88,40 @@ const ProfileSummary = () => {
       
       if (heightUnit === 'ft-in') {
         // Convert feet and inches to total inches for storage
-        const feet = profile.height?.feet || 0;
+        const feet = profile.height?.feet || 5;
         const inches = profile.height?.inches || 0;
         heightValue = (feet * 12) + inches;
       } else {
-        heightValue = profile.height?.cm || 0;
+        heightValue = profile.height?.cm || 170;
       }
+
+      // Ensure required fields have values
+      const profileData = {
+        user_id: user.id,
+        gender: profile.gender || 'men',
+        height_value: heightValue,
+        height_unit: heightUnit,
+        weight: profile.weight || 70,
+        body_type: profile.bodyType || 'average',
+        preferred_fit: profile.preferredFit || 'regular',
+        top_wear_size: profile.topWearSize || '',
+        bottom_wear_size: profile.bottomWearSize || '',
+        brands: profile.brands || [],
+        budget_range: profile.budgetRange || '',
+        style_preferences: profile.stylePreferences || []
+      };
 
       // Save or update profile in database
       const { error } = await supabase
         .from('user_profiles')
-        .upsert({
-          user_id: user.id,
-          gender: profile.gender,
-          height_value: heightValue,
-          height_unit: heightUnit,
-          weight: profile.weight,
-          body_type: profile.bodyType,
-          preferred_fit: profile.preferredFit,
-          top_wear_size: profile.topWearSize || '',
-          bottom_wear_size: profile.bottomWearSize || '',
-          brands: profile.brands || [],
-          budget_range: profile.budgetRange || '',
-          style_preferences: profile.stylePreferences || []
-        }, {
+        .upsert(profileData, {
           onConflict: 'user_id'
         });
 
-      if (error) throw error;
+      if (error) {
+        console.error('Error saving profile:', error);
+        throw error;
+      }
 
       // Clear localStorage after successful save
       clearProfile();
@@ -126,14 +132,15 @@ const ProfileSummary = () => {
       });
 
       navigate("/analyze");
-    } catch (error) {
-      console.error('Error saving profile:', error);
-      toast({
-        title: "Error",
-        description: "Failed to save profile. Please try again.",
-        variant: "destructive"
-      });
-    } finally {
+      } catch (error) {
+        console.error('Error saving profile:', error);
+        const errorMessage = error instanceof Error ? error.message : 'Failed to save profile. Please try again.';
+        toast({
+          title: "Error",
+          description: errorMessage,
+          variant: "destructive"
+        });
+      } finally {
       setSaving(false);
     }
   };
