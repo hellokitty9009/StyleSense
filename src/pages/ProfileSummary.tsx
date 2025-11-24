@@ -31,12 +31,11 @@ const ProfileSummary = () => {
           userProfile.gender && 
           userProfile.height_value && 
           userProfile.height_unit && 
+          userProfile.weight &&
           userProfile.body_type && 
           userProfile.preferred_fit && 
           userProfile.top_wear_size && 
           userProfile.bottom_wear_size && 
-          userProfile.brands && 
-          userProfile.brands.length > 0 && 
           userProfile.budget_range;
 
         // If profile is complete, redirect to analyze page
@@ -83,14 +82,27 @@ const ProfileSummary = () => {
         return;
       }
 
+      // Calculate height value based on unit
+      let heightValue = 0;
+      let heightUnit = profile.height?.unit || 'ft-in';
+      
+      if (heightUnit === 'ft-in') {
+        // Convert feet and inches to total inches for storage
+        const feet = profile.height?.feet || 0;
+        const inches = profile.height?.inches || 0;
+        heightValue = (feet * 12) + inches;
+      } else {
+        heightValue = profile.height?.cm || 0;
+      }
+
       // Save or update profile in database
       const { error } = await supabase
         .from('user_profiles')
         .upsert({
           user_id: user.id,
           gender: profile.gender,
-          height_value: profile.height?.value || 0,
-          height_unit: profile.height?.unit || 'ft',
+          height_value: heightValue,
+          height_unit: heightUnit,
           weight: profile.weight,
           body_type: profile.bodyType,
           preferred_fit: profile.preferredFit,
@@ -162,7 +174,9 @@ const ProfileSummary = () => {
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Height:</span>
                   <span className="font-medium">
-                    {profile.height?.value} {profile.height?.unit}
+                    {profile.height?.unit === 'ft-in' 
+                      ? `${profile.height?.feet}'${profile.height?.inches}"` 
+                      : `${profile.height?.cm} cm`}
                   </span>
                 </div>
                 {profile.weight && (

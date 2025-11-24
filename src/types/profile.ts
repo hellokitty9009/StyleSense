@@ -3,15 +3,17 @@ export interface UserProfile {
   user_id?: string;
   gender: 'men' | 'women';
   height: {
-    value: number;
-    unit: 'ft' | 'cm';
+    feet?: number;
+    inches?: number;
+    cm?: number;
+    unit: 'ft-in' | 'cm';
   };
-  weight?: number;
+  weight: number;
   bodyType: 'slim' | 'athletic' | 'average' | 'curvy' | 'stocky';
   preferredFit: 'slim' | 'regular' | 'relaxed' | 'oversized';
   topWearSize: string;
   bottomWearSize: string;
-  brands: string[];
+  brands?: string[];
   budgetRange: string;
   stylePreferences?: string[];
 }
@@ -19,10 +21,12 @@ export interface UserProfile {
 export interface QuickProfileData {
   gender: 'men' | 'women';
   height: {
-    value: number;
-    unit: 'ft' | 'cm';
+    feet?: number;
+    inches?: number;
+    cm?: number;
+    unit: 'ft-in' | 'cm';
   };
-  weight?: number;
+  weight: number;
   bodyType: 'slim' | 'athletic' | 'average' | 'curvy' | 'stocky';
   preferredFit: 'slim' | 'regular' | 'relaxed' | 'oversized';
   topWearSize: string;
@@ -30,7 +34,7 @@ export interface QuickProfileData {
 }
 
 export interface StyleBrandsData {
-  brands: string[];
+  brands?: string[];
   budgetRange: string;
   stylePreferences?: string[];
 }

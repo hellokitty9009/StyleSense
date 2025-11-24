@@ -67,15 +67,25 @@ const STYLE_OPTIONS = [
 const profileSchema = z.object({
   gender: z.enum(['men', 'women']),
   height: z.object({
-    value: z.number().min(1),
-    unit: z.enum(['ft', 'cm'])
-  }),
-  weight: z.number().optional(),
+    feet: z.number().min(4).max(8).optional(),
+    inches: z.number().min(0).max(11).optional(),
+    cm: z.number().min(1).optional(),
+    unit: z.enum(['ft-in', 'cm'])
+  }).refine(
+    (data) => {
+      if (data.unit === 'ft-in') {
+        return data.feet !== undefined && data.feet >= 4 && data.feet <= 8;
+      }
+      return data.cm !== undefined && data.cm >= 1;
+    },
+    { message: "Height is required" }
+  ),
+  weight: z.number().min(1, "Weight is required"),
   bodyType: z.enum(['slim', 'athletic', 'average', 'curvy', 'stocky']),
   preferredFit: z.enum(['slim', 'regular', 'relaxed', 'oversized']),
   topWearSize: z.string().min(1),
   bottomWearSize: z.string().min(1),
-  brands: z.array(z.string()).min(1, "Select at least one brand"),
+  brands: z.array(z.string()).optional(),
   budgetRange: z.string().min(1, "Select your budget range"),
   stylePreferences: z.array(z.string()).optional()
 });
@@ -87,15 +97,15 @@ const EditProfile = () => {
   const { toast } = useToast();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [heightUnit, setHeightUnit] = useState<'ft' | 'cm'>('ft');
+  const [heightUnit, setHeightUnit] = useState<'ft-in' | 'cm'>('ft-in');
   const [selectedStyles, setSelectedStyles] = useState<string[]>([]);
 
   const form = useForm<ProfileFormData>({
     resolver: zodResolver(profileSchema),
     defaultValues: {
       gender: 'men',
-      height: { value: 0, unit: 'ft' },
-      weight: undefined,
+      height: { feet: 5, inches: 0, cm: undefined, unit: 'ft-in' },
+      weight: 70,
       bodyType: 'average',
       preferredFit: 'regular',
       topWearSize: '',
@@ -125,22 +135,32 @@ const EditProfile = () => {
         .maybeSingle();
 
       if (profile) {
+        const heightUnit = profile.height_unit as 'ft-in' | 'cm';
+        let heightData;
+        
+        if (heightUnit === 'ft-in') {
+          // Convert total inches back to feet and inches
+          const totalInches = profile.height_value;
+          const feet = Math.floor(totalInches / 12);
+          const inches = totalInches % 12;
+          heightData = { feet, inches, cm: undefined, unit: heightUnit };
+        } else {
+          heightData = { feet: undefined, inches: undefined, cm: profile.height_value, unit: heightUnit };
+        }
+
         form.reset({
           gender: profile.gender as 'men' | 'women',
-          height: {
-            value: profile.height_value,
-            unit: profile.height_unit as 'ft' | 'cm'
-          },
-          weight: profile.weight || undefined,
+          height: heightData,
+          weight: profile.weight || 70,
           bodyType: profile.body_type as any,
           preferredFit: profile.preferred_fit as any,
           topWearSize: profile.top_wear_size,
           bottomWearSize: profile.bottom_wear_size,
-          brands: profile.brands,
+          brands: profile.brands || [],
           budgetRange: profile.budget_range,
           stylePreferences: profile.style_preferences || []
         });
-        setHeightUnit(profile.height_unit as 'ft' | 'cm');
+        setHeightUnit(heightUnit);
         setSelectedStyles(profile.style_preferences || []);
       }
       setLoading(false);
@@ -165,18 +185,30 @@ const EditProfile = () => {
         throw new Error("User not authenticated");
       }
 
+      // Calculate height value based on unit
+      let heightValue = 0;
+      
+      if (data.height.unit === 'ft-in') {
+        // Convert feet and inches to total inches for storage
+        const feet = data.height.feet || 0;
+        const inches = data.height.inches || 0;
+        heightValue = (feet * 12) + inches;
+      } else {
+        heightValue = data.height.cm || 0;
+      }
+
       const { error } = await supabase
         .from('user_profiles')
         .update({
           gender: data.gender,
-          height_value: data.height.value,
+          height_value: heightValue,
           height_unit: data.height.unit,
           weight: data.weight,
           body_type: data.bodyType,
           preferred_fit: data.preferredFit,
           top_wear_size: data.topWearSize,
           bottom_wear_size: data.bottomWearSize,
-          brands: data.brands,
+          brands: data.brands || [],
           budget_range: data.budgetRange,
           style_preferences: selectedStyles,
           updated_at: new Date().toISOString()
@@ -253,14 +285,15 @@ const EditProfile = () => {
                           value={field.value}
                           onValueChange={field.onChange}
                           className="flex gap-4"
+                          disabled
                         >
                           <div className="flex items-center space-x-2">
-                            <RadioGroupItem value="men" id="men" />
-                            <Label htmlFor="men" className="cursor-pointer">Men</Label>
+                            <RadioGroupItem value="men" id="men" disabled />
+                            <Label htmlFor="men" className="cursor-not-allowed opacity-50">Men</Label>
                           </div>
                           <div className="flex items-center space-x-2">
-                            <RadioGroupItem value="women" id="women" />
-                            <Label htmlFor="women" className="cursor-pointer">Women</Label>
+                            <RadioGroupItem value="women" id="women" disabled />
+                            <Label htmlFor="women" className="cursor-not-allowed opacity-50">Women</Label>
                           </div>
                         </RadioGroup>
                       </FormControl>
@@ -269,54 +302,100 @@ const EditProfile = () => {
                   )}
                 />
 
-                <div className="grid grid-cols-2 gap-4">
-                  <FormField
-                    control={form.control}
-                    name="height.value"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Height</FormLabel>
-                        <FormControl>
-                          <Input
-                            type="number"
-                            placeholder={heightUnit === 'ft' ? "5.8" : "175"}
-                            step={heightUnit === 'ft' ? "0.1" : "1"}
-                            {...field}
-                            onChange={e => field.onChange(parseFloat(e.target.value))}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
+                <div className="space-y-2">
+                  <FormLabel>Height *</FormLabel>
+                  <div className="flex gap-2 items-start">
+                    {heightUnit === 'ft-in' ? (
+                      <>
+                        <FormField
+                          control={form.control}
+                          name="height.feet"
+                          render={({ field }) => (
+                            <FormItem className="flex-1">
+                              <Select 
+                                value={field.value?.toString()} 
+                                onValueChange={(value) => field.onChange(parseInt(value))}
+                              >
+                                <FormControl>
+                                  <SelectTrigger>
+                                    <SelectValue placeholder="Feet" />
+                                  </SelectTrigger>
+                                </FormControl>
+                                <SelectContent className="bg-background z-50">
+                                  {[4, 5, 6, 7, 8].map((ft) => (
+                                    <SelectItem key={ft} value={ft.toString()}>
+                                      {ft} ft
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        <FormField
+                          control={form.control}
+                          name="height.inches"
+                          render={({ field }) => (
+                            <FormItem className="flex-1">
+                              <Select 
+                                value={field.value?.toString()} 
+                                onValueChange={(value) => field.onChange(parseInt(value))}
+                              >
+                                <FormControl>
+                                  <SelectTrigger>
+                                    <SelectValue placeholder="Inches" />
+                                  </SelectTrigger>
+                                </FormControl>
+                                <SelectContent className="bg-background z-50">
+                                  {Array.from({ length: 12 }, (_, i) => i).map((inch) => (
+                                    <SelectItem key={inch} value={inch.toString()}>
+                                      {inch} in
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                      </>
+                    ) : (
+                      <FormField
+                        control={form.control}
+                        name="height.cm"
+                        render={({ field }) => (
+                          <FormItem className="flex-1">
+                            <FormControl>
+                              <Input 
+                                type="number" 
+                                placeholder="175"
+                                {...field}
+                                value={field.value || ''}
+                                onChange={e => field.onChange(e.target.value ? parseFloat(e.target.value) : undefined)}
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
                     )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="height.unit"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Unit</FormLabel>
-                        <Select
-                          value={field.value}
-                          onValueChange={(value: 'ft' | 'cm') => {
-                            field.onChange(value);
-                            setHeightUnit(value);
-                          }}
-                        >
-                          <FormControl>
-                            <SelectTrigger>
-                              <SelectValue />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent className="bg-background z-50">
-                            <SelectItem value="ft">Feet</SelectItem>
-                            <SelectItem value="cm">CM</SelectItem>
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
+                    <Select 
+                      value={heightUnit} 
+                      onValueChange={(value: 'ft-in' | 'cm') => {
+                        setHeightUnit(value);
+                        form.setValue('height.unit', value);
+                      }}
+                    >
+                      <SelectTrigger className="w-32">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent className="bg-background z-50">
+                        <SelectItem value="ft-in">Feet/Inches</SelectItem>
+                        <SelectItem value="cm">CM</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
 
                 <FormField
@@ -324,7 +403,7 @@ const EditProfile = () => {
                   name="weight"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Weight (kg) - Optional</FormLabel>
+                      <FormLabel>Weight (kg) *</FormLabel>
                       <FormControl>
                         <Input
                           type="number"
@@ -415,7 +494,7 @@ const EditProfile = () => {
                   name="topWearSize"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Top Wear Size</FormLabel>
+                      <FormLabel>Top Wear Size *</FormLabel>
                       <Select value={field.value} onValueChange={field.onChange}>
                         <FormControl>
                           <SelectTrigger>
@@ -440,7 +519,7 @@ const EditProfile = () => {
                   name="bottomWearSize"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Bottom Wear Size</FormLabel>
+                      <FormLabel>Bottom Wear Size *</FormLabel>
                       <Select value={field.value} onValueChange={field.onChange}>
                         <FormControl>
                           <SelectTrigger>
@@ -465,7 +544,7 @@ const EditProfile = () => {
             {/* Brands Section */}
             <Card>
               <CardHeader>
-                <CardTitle>🏷️ Your Favorite Brands</CardTitle>
+                <CardTitle>🏷️ Your Favorite Brands (Optional)</CardTitle>
               </CardHeader>
               <CardContent>
                 <FormField
@@ -475,7 +554,7 @@ const EditProfile = () => {
                     <FormItem>
                       <FormControl>
                         <BrandMultiSelect
-                          value={field.value}
+                          value={field.value || []}
                           onChange={field.onChange}
                         />
                       </FormControl>
