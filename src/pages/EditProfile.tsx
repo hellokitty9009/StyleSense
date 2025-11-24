@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -99,6 +99,7 @@ const EditProfile = () => {
   const [saving, setSaving] = useState(false);
   const [heightUnit, setHeightUnit] = useState<'ft-in' | 'cm'>('ft-in');
   const [selectedStyles, setSelectedStyles] = useState<string[]>([]);
+  const [userName, setUserName] = useState<string>('');
 
   const form = useForm<ProfileFormData>({
     resolver: zodResolver(profileSchema),
@@ -127,6 +128,11 @@ const EditProfile = () => {
         navigate("/login");
         return;
       }
+
+      // Set username from email (before @ symbol)
+      const email = user.email || '';
+      const username = email.split('@')[0];
+      setUserName(username);
 
       const { data: profile } = await supabase
         .from('user_profiles')
@@ -253,12 +259,19 @@ const EditProfile = () => {
   return (
     <div className="min-h-screen bg-background px-4 py-8">
       <div className="max-w-2xl mx-auto">
-        <div className="flex justify-between items-center mb-4">
+        <div className="flex justify-between items-center mb-6">
           <Button variant="ghost" onClick={() => navigate("/analyze")}>
-            <ArrowLeft className="w-4 h-4 mr-2" />
-            Back
+            <Sparkles className="w-4 h-4 mr-2" />
+            Ask StyleSense
           </Button>
-          <ProfileMenu />
+          <div className="flex items-center gap-4">
+            {userName && (
+              <p className="text-sm text-muted-foreground">
+                Welcome, <span className="font-medium text-foreground">{userName}</span>
+              </p>
+            )}
+            <ProfileMenu />
+          </div>
         </div>
 
         <h1 className="text-4xl font-bold mb-2">Edit Your Profile</h1>
