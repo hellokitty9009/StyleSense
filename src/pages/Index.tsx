@@ -74,6 +74,25 @@ const Index = () => {
           .maybeSingle();
 
         if (userProfile) {
+          // Check if profile is complete
+          const hasCompleteProfile = userProfile.gender && 
+            userProfile.height_value && 
+            userProfile.height_unit && 
+            userProfile.body_type && 
+            userProfile.preferred_fit && 
+            userProfile.top_wear_size && 
+            userProfile.bottom_wear_size && 
+            userProfile.brands && 
+            userProfile.brands.length > 0 && 
+            userProfile.budget_range;
+
+          // If profile is complete, redirect to analyze page
+          if (hasCompleteProfile) {
+            navigate("/analyze");
+            return;
+          }
+
+          // Otherwise, pre-fill the form for editing
           form.reset({
             gender: userProfile.gender as 'men' | 'women',
             height: {
@@ -92,7 +111,7 @@ const Index = () => {
       setLoading(false);
     };
     fetchProfile();
-  }, [form]);
+  }, [form, navigate]);
 
   const watchGender = form.watch("gender");
   const watchBodyType = form.watch("bodyType");
