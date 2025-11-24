@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { ArrowLeft } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ProgressIndicator } from "@/components/onboarding/ProgressIndicator";
@@ -15,6 +15,7 @@ const ProductAnalysis = () => {
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState("");
   const [userProfile, setUserProfile] = useState<any>(null);
+  const [userName, setUserName] = useState<string>('');
 
   useEffect(() => {
     const fetchProfile = async () => {
@@ -23,6 +24,11 @@ const ProductAnalysis = () => {
         navigate("/login");
         return;
       }
+
+      // Set username from email (before @ symbol)
+      const email = user.email || '';
+      const username = email.split('@')[0];
+      setUserName(username);
 
       const { data: profile } = await supabase
         .from('user_profiles')
@@ -156,18 +162,20 @@ const ProductAnalysis = () => {
   return (
     <div className="min-h-screen bg-background px-4 py-8">
       <div className="max-w-2xl mx-auto">
-        <div className="flex justify-between items-center mb-4">
-          <Button
-            variant="ghost"
-            onClick={() => navigate("/summary")}
-          >
-            <ArrowLeft className="w-4 h-4 mr-2" />
-            Back
+        <div className="flex justify-between items-center mb-6">
+          <Button variant="ghost" onClick={() => navigate("/analyze")}>
+            <Sparkles className="w-4 h-4 mr-2" />
+            Ask StyleSense
           </Button>
-          <ProfileMenu />
+          <div className="flex items-center gap-4">
+            {userName && (
+              <p className="text-sm text-muted-foreground">
+                Welcome, <span className="font-medium text-foreground">{userName}</span>
+              </p>
+            )}
+            <ProfileMenu />
+          </div>
         </div>
-
-        <ProgressIndicator currentStep={4} totalSteps={4} color="bg-yellow-500" />
 
         <h1 className="text-4xl font-bold mb-2">Let's Analyze Your Product</h1>
         <p className="text-muted-foreground mb-8">
