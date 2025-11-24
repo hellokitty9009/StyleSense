@@ -11,6 +11,7 @@ import StyleBrands from "./pages/StyleBrands";
 import ProfileSummary from "./pages/ProfileSummary";
 import ProductAnalysis from "./pages/ProductAnalysis";
 import AnalysisResult from "./pages/AnalysisResult";
+import EditProfile from "./pages/EditProfile";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -29,6 +30,7 @@ const App = () => (
           <Route path="/summary" element={<ProtectedRoute><ProfileSummary /></ProtectedRoute>} />
           <Route path="/analyze" element={<ProtectedRoute><ProductAnalysis /></ProtectedRoute>} />
           <Route path="/analysis-result/:id" element={<ProtectedRoute><AnalysisResult /></ProtectedRoute>} />
+          <Route path="/edit-profile" element={<ProtectedRoute><EditProfile /></ProtectedRoute>} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>

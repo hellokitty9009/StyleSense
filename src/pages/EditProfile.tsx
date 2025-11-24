@@ -1,0 +1,570 @@
+import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { ArrowLeft } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { BodyTypeCard } from "@/components/onboarding/BodyTypeCard";
+import { BrandMultiSelect } from "@/components/onboarding/BrandMultiSelect";
+import { ProfileMenu } from "@/components/auth/ProfileMenu";
+import { supabase } from "@/integrations/supabase/client";
+import { useToast } from "@/hooks/use-toast";
+
+const MEN_TOPWEAR_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL'];
+const WOMEN_TOPWEAR_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL'];
+
+const MEN_TOPWEAR_RANGES: Record<string, string> = {
+  'XS': '34-36',
+  'S': '36-38',
+  'M': '38-40',
+  'L': '40-42',
+  'XL': '42-44',
+  'XXL': '44-46',
+  '3XL': '46-48',
+  '4XL': '48-50'
+};
+
+const WOMEN_TOPWEAR_RANGES: Record<string, string> = {
+  'XS': '30-32',
+  'S': '32-34',
+  'M': '34-36',
+  'L': '36-38',
+  'XL': '38-40',
+  'XXL': '40-42',
+  '3XL': '42-44',
+  '4XL': '44-46'
+};
+
+const MEN_BOTTOMWEAR_SIZES = ['28', '30', '32', '34', '36', '38', '40', '42', '44'];
+const WOMEN_BOTTOMWEAR_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'];
+
+const BUDGET_OPTIONS = [
+  'Under ₹1,000',
+  '₹1,000 - ₹3,000',
+  '₹3,000 - ₹5,000',
+  '₹5,000 - ₹10,000',
+  'Above ₹10,000'
+];
+
+const STYLE_OPTIONS = [
+  'Casual',
+  'Formal',
+  'Sporty',
+  'Streetwear',
+  'Minimalist',
+  'Vintage',
+  'Trendy'
+];
+
+const profileSchema = z.object({
+  gender: z.enum(['men', 'women']),
+  height: z.object({
+    value: z.number().min(1),
+    unit: z.enum(['ft', 'cm'])
+  }),
+  weight: z.number().optional(),
+  bodyType: z.enum(['slim', 'athletic', 'average', 'curvy', 'stocky']),
+  preferredFit: z.enum(['slim', 'regular', 'relaxed', 'oversized']),
+  topWearSize: z.string().min(1),
+  bottomWearSize: z.string().min(1),
+  brands: z.array(z.string()).min(1, "Select at least one brand"),
+  budgetRange: z.string().min(1, "Select your budget range"),
+  stylePreferences: z.array(z.string()).optional()
+});
+
+type ProfileFormData = z.infer<typeof profileSchema>;
+
+const EditProfile = () => {
+  const navigate = useNavigate();
+  const { toast } = useToast();
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [heightUnit, setHeightUnit] = useState<'ft' | 'cm'>('ft');
+  const [selectedStyles, setSelectedStyles] = useState<string[]>([]);
+
+  const form = useForm<ProfileFormData>({
+    resolver: zodResolver(profileSchema),
+    defaultValues: {
+      gender: 'men',
+      height: { value: 0, unit: 'ft' },
+      weight: undefined,
+      bodyType: 'average',
+      preferredFit: 'regular',
+      topWearSize: '',
+      bottomWearSize: '',
+      brands: [],
+      budgetRange: '',
+      stylePreferences: []
+    }
+  });
+
+  const watchGender = form.watch("gender");
+  const watchBodyType = form.watch("bodyType");
+  const watchPreferredFit = form.watch("preferredFit");
+
+  useEffect(() => {
+    const fetchProfile = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        navigate("/login");
+        return;
+      }
+
+      const { data: profile } = await supabase
+        .from('user_profiles')
+        .select('*')
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      if (profile) {
+        form.reset({
+          gender: profile.gender as 'men' | 'women',
+          height: {
+            value: profile.height_value,
+            unit: profile.height_unit as 'ft' | 'cm'
+          },
+          weight: profile.weight || undefined,
+          bodyType: profile.body_type as any,
+          preferredFit: profile.preferred_fit as any,
+          topWearSize: profile.top_wear_size,
+          bottomWearSize: profile.bottom_wear_size,
+          brands: profile.brands,
+          budgetRange: profile.budget_range,
+          stylePreferences: profile.style_preferences || []
+        });
+        setHeightUnit(profile.height_unit as 'ft' | 'cm');
+        setSelectedStyles(profile.style_preferences || []);
+      }
+      setLoading(false);
+    };
+
+    fetchProfile();
+  }, [form, navigate]);
+
+  const toggleStyle = (style: string) => {
+    const newStyles = selectedStyles.includes(style)
+      ? selectedStyles.filter(s => s !== style)
+      : [...selectedStyles, style];
+    setSelectedStyles(newStyles);
+    form.setValue('stylePreferences', newStyles);
+  };
+
+  const onSubmit = async (data: ProfileFormData) => {
+    setSaving(true);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        throw new Error("User not authenticated");
+      }
+
+      const { error } = await supabase
+        .from('user_profiles')
+        .update({
+          gender: data.gender,
+          height_value: data.height.value,
+          height_unit: data.height.unit,
+          weight: data.weight,
+          body_type: data.bodyType,
+          preferred_fit: data.preferredFit,
+          top_wear_size: data.topWearSize,
+          bottom_wear_size: data.bottomWearSize,
+          brands: data.brands,
+          budget_range: data.budgetRange,
+          style_preferences: selectedStyles,
+          updated_at: new Date().toISOString()
+        })
+        .eq('user_id', user.id);
+
+      if (error) throw error;
+
+      toast({
+        title: "Profile Updated",
+        description: "Your profile has been successfully updated.",
+      });
+
+      navigate("/analyze");
+    } catch (error) {
+      console.error('Error updating profile:', error);
+      toast({
+        title: "Error",
+        description: "Failed to update profile. Please try again.",
+        variant: "destructive"
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
+          <p className="text-muted-foreground">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
+  const topWearSizes = watchGender === 'men' ? MEN_TOPWEAR_SIZES : WOMEN_TOPWEAR_SIZES;
+  const topWearRanges = watchGender === 'men' ? MEN_TOPWEAR_RANGES : WOMEN_TOPWEAR_RANGES;
+  const bottomWearSizes = watchGender === 'men' ? MEN_BOTTOMWEAR_SIZES : WOMEN_BOTTOMWEAR_SIZES;
+
+  return (
+    <div className="min-h-screen bg-background px-4 py-8">
+      <div className="max-w-2xl mx-auto">
+        <div className="flex justify-between items-center mb-4">
+          <Button variant="ghost" onClick={() => navigate("/analyze")}>
+            <ArrowLeft className="w-4 h-4 mr-2" />
+            Back
+          </Button>
+          <ProfileMenu />
+        </div>
+
+        <h1 className="text-4xl font-bold mb-2">Edit Your Profile</h1>
+        <p className="text-muted-foreground mb-8">
+          Update your body measurements, style preferences, and brands
+        </p>
+
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
+            {/* Basics Section */}
+            <Card>
+              <CardHeader>
+                <CardTitle>👤 Basics</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <FormField
+                  control={form.control}
+                  name="gender"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Gender</FormLabel>
+                      <FormControl>
+                        <RadioGroup
+                          value={field.value}
+                          onValueChange={field.onChange}
+                          className="flex gap-4"
+                        >
+                          <div className="flex items-center space-x-2">
+                            <RadioGroupItem value="men" id="men" />
+                            <Label htmlFor="men" className="cursor-pointer">Men</Label>
+                          </div>
+                          <div className="flex items-center space-x-2">
+                            <RadioGroupItem value="women" id="women" />
+                            <Label htmlFor="women" className="cursor-pointer">Women</Label>
+                          </div>
+                        </RadioGroup>
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <div className="grid grid-cols-2 gap-4">
+                  <FormField
+                    control={form.control}
+                    name="height.value"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Height</FormLabel>
+                        <FormControl>
+                          <Input
+                            type="number"
+                            placeholder={heightUnit === 'ft' ? "5.8" : "175"}
+                            step={heightUnit === 'ft' ? "0.1" : "1"}
+                            {...field}
+                            onChange={e => field.onChange(parseFloat(e.target.value))}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="height.unit"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Unit</FormLabel>
+                        <Select
+                          value={field.value}
+                          onValueChange={(value: 'ft' | 'cm') => {
+                            field.onChange(value);
+                            setHeightUnit(value);
+                          }}
+                        >
+                          <FormControl>
+                            <SelectTrigger>
+                              <SelectValue />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent className="bg-background z-50">
+                            <SelectItem value="ft">Feet</SelectItem>
+                            <SelectItem value="cm">CM</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+
+                <FormField
+                  control={form.control}
+                  name="weight"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Weight (kg) - Optional</FormLabel>
+                      <FormControl>
+                        <Input
+                          type="number"
+                          placeholder="70"
+                          {...field}
+                          value={field.value || ''}
+                          onChange={e => field.onChange(e.target.value ? parseFloat(e.target.value) : undefined)}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </CardContent>
+            </Card>
+
+            {/* Body Type Section */}
+            <Card>
+              <CardHeader>
+                <CardTitle>🏃 Body Type</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <FormField
+                  control={form.control}
+                  name="bodyType"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormControl>
+                        <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                          {(['slim', 'athletic', 'average', 'curvy', 'stocky'] as const).map((type) => (
+                            <BodyTypeCard
+                              key={type}
+                              type={type}
+                              selected={field.value === type}
+                              onClick={() => field.onChange(type)}
+                            />
+                          ))}
+                        </div>
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </CardContent>
+            </Card>
+
+            {/* Fit & Size Section */}
+            <Card>
+              <CardHeader>
+                <CardTitle>👕 Fit & Size</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <FormField
+                  control={form.control}
+                  name="preferredFit"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Preferred Fit</FormLabel>
+                      <FormControl>
+                        <RadioGroup
+                          value={field.value}
+                          onValueChange={field.onChange}
+                          className="grid grid-cols-2 gap-4"
+                        >
+                          {(['slim', 'regular', 'relaxed', 'oversized'] as const).map((fit) => (
+                            <div
+                              key={fit}
+                              className={`flex items-center space-x-2 border rounded-lg p-4 cursor-pointer transition-colors ${
+                                field.value === fit ? 'border-primary bg-primary/5' : 'border-border'
+                              }`}
+                              onClick={() => field.onChange(fit)}
+                            >
+                              <RadioGroupItem value={fit} id={fit} />
+                              <Label htmlFor={fit} className="cursor-pointer capitalize flex-1">
+                                {fit}
+                              </Label>
+                            </div>
+                          ))}
+                        </RadioGroup>
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="topWearSize"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Top Wear Size</FormLabel>
+                      <Select value={field.value} onValueChange={field.onChange}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select size" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent className="bg-background z-50">
+                          {topWearSizes.map((size) => (
+                            <SelectItem key={size} value={size}>
+                              {size} ({topWearRanges[size]})
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="bottomWearSize"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Bottom Wear Size</FormLabel>
+                      <Select value={field.value} onValueChange={field.onChange}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select size" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent className="bg-background z-50">
+                          {bottomWearSizes.map((size) => (
+                            <SelectItem key={size} value={size}>
+                              {size}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </CardContent>
+            </Card>
+
+            {/* Brands Section */}
+            <Card>
+              <CardHeader>
+                <CardTitle>🏷️ Your Favorite Brands</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <FormField
+                  control={form.control}
+                  name="brands"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormControl>
+                        <BrandMultiSelect
+                          value={field.value}
+                          onChange={field.onChange}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </CardContent>
+            </Card>
+
+            {/* Budget Section */}
+            <Card>
+              <CardHeader>
+                <CardTitle>💰 Budget Range</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <FormField
+                  control={form.control}
+                  name="budgetRange"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormControl>
+                        <RadioGroup
+                          value={field.value}
+                          onValueChange={field.onChange}
+                          className="space-y-3"
+                        >
+                          {BUDGET_OPTIONS.map((option) => (
+                            <div
+                              key={option}
+                              className={`flex items-center space-x-2 border rounded-lg p-4 cursor-pointer transition-colors ${
+                                field.value === option ? 'border-primary bg-primary/5' : 'border-border'
+                              }`}
+                              onClick={() => field.onChange(option)}
+                            >
+                              <RadioGroupItem value={option} id={option} />
+                              <Label htmlFor={option} className="cursor-pointer flex-1">
+                                {option}
+                              </Label>
+                            </div>
+                          ))}
+                        </RadioGroup>
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </CardContent>
+            </Card>
+
+            {/* Style Preferences Section */}
+            <Card>
+              <CardHeader>
+                <CardTitle>✨ Style Preferences (Optional)</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="flex flex-wrap gap-2">
+                  {STYLE_OPTIONS.map((style) => (
+                    <Badge
+                      key={style}
+                      variant={selectedStyles.includes(style) ? "default" : "outline"}
+                      className="cursor-pointer"
+                      onClick={() => toggleStyle(style)}
+                    >
+                      {style}
+                    </Badge>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+
+            <div className="flex gap-4">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => navigate("/analyze")}
+                className="flex-1"
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={saving} className="flex-1" size="lg">
+                {saving ? "Saving..." : "Save Changes"}
+              </Button>
+            </div>
+          </form>
+        </Form>
+      </div>
+    </div>
+  );
+};
+
+export default EditProfile;

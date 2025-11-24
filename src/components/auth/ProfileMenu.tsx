@@ -46,6 +46,9 @@ export const ProfileMenu = () => {
       <DropdownMenuContent align="end" className="w-48">
         <DropdownMenuLabel>My Account</DropdownMenuLabel>
         <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => navigate("/edit-profile")} className="cursor-pointer">
+          Edit Profile
+        </DropdownMenuItem>
         <DropdownMenuItem onClick={handleSignOut} className="cursor-pointer">
           Sign Out
         </DropdownMenuItem>
