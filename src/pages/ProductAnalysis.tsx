@@ -163,18 +163,14 @@ const ProductAnalysis = () => {
     <div className="min-h-screen bg-background px-4 py-8">
       <div className="max-w-2xl mx-auto">
         <div className="flex justify-between items-center mb-6">
-          <Button variant="ghost" onClick={() => navigate("/analyze")}>
-            <Sparkles className="w-4 h-4 mr-2" />
-            Ask StyleSense
-          </Button>
           <div className="flex items-center gap-4">
             {userName && (
               <p className="text-sm text-muted-foreground">
                 Welcome, <span className="font-medium text-foreground">{userName}</span>
               </p>
             )}
-            <ProfileMenu />
           </div>
+          <ProfileMenu />
         </div>
 
         <h1 className="text-4xl font-bold mb-2">Let's Analyze Your Product</h1>

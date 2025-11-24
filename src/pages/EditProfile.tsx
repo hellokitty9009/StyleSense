@@ -260,8 +260,13 @@ const EditProfile = () => {
     <div className="min-h-screen bg-background px-4 py-8">
       <div className="max-w-2xl mx-auto">
         <div className="flex justify-between items-center mb-6">
-          <Button variant="ghost" onClick={() => navigate("/analyze")}>
-            <Sparkles className="w-4 h-4 mr-2" />
+          <Button 
+            variant="default" 
+            size="lg"
+            onClick={() => navigate("/analyze")}
+            className="font-semibold text-base"
+          >
+            <Sparkles className="w-5 h-5 mr-2" />
             Ask StyleSense
           </Button>
           <div className="flex items-center gap-4">
