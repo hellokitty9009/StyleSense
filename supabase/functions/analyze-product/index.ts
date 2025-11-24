@@ -106,9 +106,10 @@ Analyze this product and provide your recommendations.`;
                     summary: { type: 'string', description: 'Summary of sizing feedback from reviews' },
                     runs: { type: 'string', enum: ['true_to_size', 'small', 'large'], description: 'Whether product runs true to size, small, or large' },
                     guidance: { type: 'string', description: 'Specific sizing guidance for the user' },
-                    confidence: { type: 'string', enum: ['low', 'medium', 'high'], description: 'Confidence level based on available data' }
+                    confidence: { type: 'string', enum: ['low', 'medium', 'high'], description: 'Confidence level based on available data' },
+                    detailed_evidence: { type: 'array', items: { type: 'string' }, description: 'Array of factual bullet points from reviews and product content about sizing' }
                   },
-                  required: ['summary', 'runs', 'guidance', 'confidence']
+                  required: ['summary', 'runs', 'guidance', 'confidence', 'detailed_evidence']
                 },
                 material_quality: {
                   type: 'object',
@@ -116,9 +117,10 @@ Analyze this product and provide your recommendations.`;
                     summary: { type: 'string', description: 'Overall material quality assessment' },
                     durability: { type: 'string', description: 'Durability and wash feedback' },
                     feel: { type: 'string', description: 'Feel, comfort, and breathability' },
-                    confidence: { type: 'string', enum: ['low', 'medium', 'high'] }
+                    confidence: { type: 'string', enum: ['low', 'medium', 'high'] },
+                    detailed_evidence: { type: 'array', items: { type: 'string' }, description: 'Array of factual bullet points about material quality from reviews' }
                   },
-                  required: ['summary', 'durability', 'feel', 'confidence']
+                  required: ['summary', 'durability', 'feel', 'confidence', 'detailed_evidence']
                 },
                 fit_analysis: {
                   type: 'object',
@@ -126,9 +128,10 @@ Analyze this product and provide your recommendations.`;
                     summary: { type: 'string', description: 'How the garment fits and drapes' },
                     persona_match: { type: 'string', description: 'How well it matches user\'s preferred fit and body type' },
                     comfort: { type: 'string', description: 'Comfort and movement feedback' },
-                    confidence: { type: 'string', enum: ['low', 'medium', 'high'] }
+                    confidence: { type: 'string', enum: ['low', 'medium', 'high'] },
+                    detailed_evidence: { type: 'array', items: { type: 'string' }, description: 'Array of factual bullet points about fit from reviews and specs' }
                   },
-                  required: ['summary', 'persona_match', 'comfort', 'confidence']
+                  required: ['summary', 'persona_match', 'comfort', 'confidence', 'detailed_evidence']
                 },
                 authenticity: {
                   type: 'object',
@@ -136,9 +139,10 @@ Analyze this product and provide your recommendations.`;
                     summary: { type: 'string', description: 'Quality consistency and authenticity signals' },
                     concerns: { type: 'array', items: { type: 'string' }, description: 'List of quality concerns if any' },
                     positive_signals: { type: 'array', items: { type: 'string' }, description: 'Positive quality indicators' },
-                    confidence: { type: 'string', enum: ['low', 'medium', 'high'] }
+                    confidence: { type: 'string', enum: ['low', 'medium', 'high'] },
+                    detailed_evidence: { type: 'array', items: { type: 'string' }, description: 'Array of factual bullet points about authenticity and quality from reviews' }
                   },
-                  required: ['summary', 'concerns', 'positive_signals', 'confidence']
+                  required: ['summary', 'concerns', 'positive_signals', 'confidence', 'detailed_evidence']
                 },
                 final_recommendation: {
                   type: 'object',
@@ -148,9 +152,9 @@ Analyze this product and provide your recommendations.`;
                       enum: ['purchase', 'caution', 'do_not_purchase'],
                       description: 'Final purchase recommendation' 
                     },
-                    reasoning: { type: 'string', description: '2-3 lines explaining the decision' },
+                    reasoning: { type: 'string', description: '1-2 concise sentences explaining the decision' },
                     confidence: { type: 'string', enum: ['low', 'medium', 'high'] },
-                    key_points: { type: 'array', items: { type: 'string' }, description: 'Key points supporting the decision' }
+                    key_points: { type: 'array', items: { type: 'string' }, description: 'Maximum 3-4 high-signal bullet points supporting the decision' }
                   },
                   required: ['decision', 'reasoning', 'confidence', 'key_points']
                 }
