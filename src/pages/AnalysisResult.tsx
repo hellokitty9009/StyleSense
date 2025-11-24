@@ -7,6 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { ProfileMenu } from "@/components/auth/ProfileMenu";
 import { ArrowLeft, CheckCircle2, AlertCircle, XCircle, Ruler, Shirt, Package, Shield, ExternalLink } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { FlashCard } from "@/components/analysis/FlashCard";
+import { ConfidenceBadge } from "@/components/analysis/ConfidenceBadge";
 
 interface Analysis {
   id: string;
@@ -20,24 +22,28 @@ interface Analysis {
     runs: 'true_to_size' | 'small' | 'large';
     guidance: string;
     confidence: 'low' | 'medium' | 'high';
+    detailed_evidence?: string[];
   };
   material_quality: {
     summary: string;
     durability: string;
     feel: string;
     confidence: 'low' | 'medium' | 'high';
+    detailed_evidence?: string[];
   };
   fit_analysis: {
     summary: string;
     persona_match: string;
     comfort: string;
     confidence: 'low' | 'medium' | 'high';
+    detailed_evidence?: string[];
   };
   authenticity: {
     summary: string;
     concerns: string[];
     positive_signals: string[];
     confidence: 'low' | 'medium' | 'high';
+    detailed_evidence?: string[];
   };
   final_recommendation: {
     decision: 'purchase' | 'caution' | 'do_not_purchase';
@@ -162,14 +168,6 @@ const AnalysisResult = () => {
     }
   };
 
-  const getConfidenceBadge = (confidence: string) => {
-    const colors = {
-      high: 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200',
-      medium: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200',
-      low: 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-200'
-    };
-    return <Badge className={`${colors[confidence as keyof typeof colors]} ml-2`}>{confidence} confidence</Badge>;
-  };
 
   return (
     <div className="min-h-screen bg-background px-4 py-8">
@@ -215,18 +213,20 @@ const AnalysisResult = () => {
         </Card>
 
         {/* Final Recommendation - Prominent */}
-        <Card className={`p-8 mb-6 ${getDecisionColor()}`}>
+        <Card className={`p-8 mb-8 ${getDecisionColor()}`}>
           <div className="flex items-start gap-4">
             {getDecisionIcon()}
             <div className="flex-1">
-              <h2 className="text-2xl font-bold mb-2">{getDecisionText()}</h2>
-              {getConfidenceBadge(analysis.final_recommendation.confidence)}
-              <p className="text-lg mt-4 mb-4">{analysis.final_recommendation.reasoning}</p>
+              <div className="flex items-center gap-2 mb-3">
+                <h2 className="text-2xl font-bold">{getDecisionText()}</h2>
+                <ConfidenceBadge confidence={analysis.final_recommendation.confidence} />
+              </div>
+              <p className="text-base mb-4">{analysis.final_recommendation.reasoning}</p>
               <div className="space-y-2">
-                {analysis.final_recommendation.key_points.map((point, idx) => (
+                {analysis.final_recommendation.key_points.slice(0, 4).map((point, idx) => (
                   <div key={idx} className="flex items-start gap-2">
                     <span className="text-primary mt-1">•</span>
-                    <p>{point}</p>
+                    <p className="text-sm">{point}</p>
                   </div>
                 ))}
               </div>
@@ -234,36 +234,34 @@ const AnalysisResult = () => {
           </div>
         </Card>
 
-        {/* Size Analysis */}
-        <Card className="p-6 mb-6">
-          <div className="flex items-start gap-4">
-            <Ruler className="w-6 h-6 text-primary mt-1" />
-            <div className="flex-1">
-              <div className="flex items-center gap-2 mb-3">
-                <h3 className="text-xl font-semibold">Size Analysis</h3>
-                <Badge className={getSizeBadgeColor()}>{getSizeText()}</Badge>
-                {getConfidenceBadge(analysis.size_analysis.confidence)}
-              </div>
-              <p className="mb-3">{analysis.size_analysis.summary}</p>
+        {/* Flash Cards Grid */}
+        <div className="grid md:grid-cols-2 gap-6 mb-8">
+          {/* Size Analysis Flash Card */}
+          <FlashCard
+            icon={<Ruler className="w-6 h-6" />}
+            title="Size"
+            summary={getSizeText()}
+            confidence={analysis.size_analysis.confidence}
+            why={analysis.size_analysis.summary}
+            detailedEvidence={analysis.size_analysis.detailed_evidence}
+            additionalContent={
               <div className="bg-muted p-4 rounded-lg">
                 <p className="font-medium text-sm mb-1">Sizing Guidance:</p>
                 <p className="text-sm">{analysis.size_analysis.guidance}</p>
               </div>
-            </div>
-          </div>
-        </Card>
+            }
+          />
 
-        {/* Material Quality */}
-        <Card className="p-6 mb-6">
-          <div className="flex items-start gap-4">
-            <Package className="w-6 h-6 text-primary mt-1" />
-            <div className="flex-1">
-              <div className="flex items-center gap-2 mb-3">
-                <h3 className="text-xl font-semibold">Material Quality</h3>
-                {getConfidenceBadge(analysis.material_quality.confidence)}
-              </div>
-              <p className="mb-3">{analysis.material_quality.summary}</p>
-              <div className="grid md:grid-cols-2 gap-4">
+          {/* Material Quality Flash Card */}
+          <FlashCard
+            icon={<Package className="w-6 h-6" />}
+            title="Material"
+            summary={analysis.material_quality.summary.split('.')[0]}
+            confidence={analysis.material_quality.confidence}
+            why={analysis.material_quality.summary}
+            detailedEvidence={analysis.material_quality.detailed_evidence}
+            additionalContent={
+              <div className="grid gap-3">
                 <div className="bg-muted p-4 rounded-lg">
                   <p className="font-medium text-sm mb-1">Feel & Comfort:</p>
                   <p className="text-sm">{analysis.material_quality.feel}</p>
@@ -273,20 +271,18 @@ const AnalysisResult = () => {
                   <p className="text-sm">{analysis.material_quality.durability}</p>
                 </div>
               </div>
-            </div>
-          </div>
-        </Card>
+            }
+          />
 
-        {/* Fit Analysis */}
-        <Card className="p-6 mb-6">
-          <div className="flex items-start gap-4">
-            <Shirt className="w-6 h-6 text-primary mt-1" />
-            <div className="flex-1">
-              <div className="flex items-center gap-2 mb-3">
-                <h3 className="text-xl font-semibold">Fit Analysis</h3>
-                {getConfidenceBadge(analysis.fit_analysis.confidence)}
-              </div>
-              <p className="mb-3">{analysis.fit_analysis.summary}</p>
+          {/* Fit Analysis Flash Card */}
+          <FlashCard
+            icon={<Shirt className="w-6 h-6" />}
+            title="Fit"
+            summary={analysis.fit_analysis.summary.split('.')[0]}
+            confidence={analysis.fit_analysis.confidence}
+            why={analysis.fit_analysis.summary}
+            detailedEvidence={analysis.fit_analysis.detailed_evidence}
+            additionalContent={
               <div className="space-y-3">
                 <div className="bg-muted p-4 rounded-lg">
                   <p className="font-medium text-sm mb-1">Match for Your Profile:</p>
@@ -297,51 +293,50 @@ const AnalysisResult = () => {
                   <p className="text-sm">{analysis.fit_analysis.comfort}</p>
                 </div>
               </div>
-            </div>
-          </div>
-        </Card>
+            }
+          />
 
-        {/* Authenticity */}
-        <Card className="p-6 mb-6">
-          <div className="flex items-start gap-4">
-            <Shield className="w-6 h-6 text-primary mt-1" />
-            <div className="flex-1">
-              <div className="flex items-center gap-2 mb-3">
-                <h3 className="text-xl font-semibold">Authenticity & Quality Check</h3>
-                {getConfidenceBadge(analysis.authenticity.confidence)}
-              </div>
-              <p className="mb-4">{analysis.authenticity.summary}</p>
-              
-              {analysis.authenticity.positive_signals.length > 0 && (
-                <div className="bg-green-50 dark:bg-green-950 p-4 rounded-lg mb-3">
-                  <p className="font-medium text-sm mb-2 text-green-800 dark:text-green-200">✓ Positive Signals:</p>
-                  <ul className="space-y-1">
-                    {analysis.authenticity.positive_signals.map((signal, idx) => (
-                      <li key={idx} className="text-sm text-green-700 dark:text-green-300">• {signal}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              
-              {analysis.authenticity.concerns.length > 0 && (
-                <div className="bg-red-50 dark:bg-red-950 p-4 rounded-lg">
-                  <p className="font-medium text-sm mb-2 text-red-800 dark:text-red-200">⚠ Concerns:</p>
-                  <ul className="space-y-1">
-                    {analysis.authenticity.concerns.map((concern, idx) => (
-                      <li key={idx} className="text-sm text-red-700 dark:text-red-300">• {concern}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
+          {/* Authenticity Flash Card */}
+          <FlashCard
+            icon={<Shield className="w-6 h-6" />}
+            title="Authenticity"
+            summary={analysis.authenticity.summary.split('.')[0]}
+            confidence={analysis.authenticity.confidence}
+            why={analysis.authenticity.summary}
+            detailedEvidence={analysis.authenticity.detailed_evidence}
+            additionalContent={
+              <>
+                {analysis.authenticity.positive_signals.length > 0 && (
+                  <div className="bg-green-50 dark:bg-green-950 p-4 rounded-lg">
+                    <p className="font-medium text-sm mb-2 text-green-800 dark:text-green-200">✓ Positive Signals:</p>
+                    <ul className="space-y-1">
+                      {analysis.authenticity.positive_signals.map((signal, idx) => (
+                        <li key={idx} className="text-sm text-green-700 dark:text-green-300">• {signal}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                
+                {analysis.authenticity.concerns.length > 0 && (
+                  <div className="bg-red-50 dark:bg-red-950 p-4 rounded-lg">
+                    <p className="font-medium text-sm mb-2 text-red-800 dark:text-red-200">⚠ Concerns:</p>
+                    <ul className="space-y-1">
+                      {analysis.authenticity.concerns.map((concern, idx) => (
+                        <li key={idx} className="text-sm text-red-700 dark:text-red-300">• {concern}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
 
-              {analysis.authenticity.concerns.length === 0 && (
-                <div className="bg-muted p-4 rounded-lg text-center">
-                  <p className="text-sm text-muted-foreground">No quality concerns found</p>
-                </div>
-              )}
-            </div>
-          </div>
-        </Card>
+                {analysis.authenticity.concerns.length === 0 && analysis.authenticity.positive_signals.length === 0 && (
+                  <div className="bg-muted p-4 rounded-lg text-center">
+                    <p className="text-sm text-muted-foreground">No specific quality concerns or signals found</p>
+                  </div>
+                )}
+              </>
+            }
+          />
+        </div>
 
         {/* Action Buttons */}
         <div className="flex gap-4 justify-center">
