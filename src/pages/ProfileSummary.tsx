@@ -6,14 +6,60 @@ import { ProgressIndicator } from "@/components/onboarding/ProgressIndicator";
 import { getProfile, clearProfile } from "@/lib/profileStorage";
 import { useToast } from "@/hooks/use-toast";
 import { ProfileMenu } from "@/components/auth/ProfileMenu";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
 const ProfileSummary = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
   const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(true);
   const profile = getProfile();
+
+  useEffect(() => {
+    const checkProfile = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const { data: userProfile } = await supabase
+          .from('user_profiles')
+          .select('*')
+          .eq('user_id', user.id)
+          .maybeSingle();
+
+        // Check if profile is complete in database
+        const hasCompleteProfile = userProfile && 
+          userProfile.gender && 
+          userProfile.height_value && 
+          userProfile.height_unit && 
+          userProfile.body_type && 
+          userProfile.preferred_fit && 
+          userProfile.top_wear_size && 
+          userProfile.bottom_wear_size && 
+          userProfile.brands && 
+          userProfile.brands.length > 0 && 
+          userProfile.budget_range;
+
+        // If profile is complete, redirect to analyze page
+        if (hasCompleteProfile) {
+          navigate("/analyze");
+          return;
+        }
+      }
+      setLoading(false);
+    };
+    checkProfile();
+  }, [navigate]);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
+          <p className="text-muted-foreground">Loading...</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!profile) {
     navigate("/");

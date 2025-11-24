@@ -42,12 +42,39 @@ export const LoginForm = () => {
 
       if (error) throw error;
 
-      toast({
-        title: "Welcome back!",
-        description: "You've successfully signed in.",
-      });
+      // Check if user has a complete profile
+      const { data: { user } } = await supabase.auth.getUser();
+      
+      if (user) {
+        const { data: profile } = await supabase
+          .from('user_profiles')
+          .select('*')
+          .eq('user_id', user.id)
+          .single();
 
-      navigate("/");
+        // Check if profile exists and has all required fields
+        const hasCompleteProfile = profile && 
+          profile.gender && 
+          profile.height_value && 
+          profile.height_unit && 
+          profile.body_type && 
+          profile.preferred_fit && 
+          profile.top_wear_size && 
+          profile.bottom_wear_size && 
+          profile.brands && 
+          profile.brands.length > 0 && 
+          profile.budget_range;
+
+        toast({
+          title: "Welcome back!",
+          description: "You've successfully signed in.",
+        });
+
+        // Navigate based on profile completeness
+        navigate(hasCompleteProfile ? "/analyze" : "/");
+      } else {
+        navigate("/");
+      }
     } catch (error: any) {
       toast({
         title: "Login failed",
