@@ -55,12 +55,11 @@ const StyleBrands = () => {
           const hasCompleteProfile = userProfile.gender && 
             userProfile.height_value && 
             userProfile.height_unit && 
+            userProfile.weight &&
             userProfile.body_type && 
             userProfile.preferred_fit && 
             userProfile.top_wear_size && 
             userProfile.bottom_wear_size && 
-            userProfile.brands && 
-            userProfile.brands.length > 0 && 
             userProfile.budget_range;
 
           // If profile is complete, redirect to analyze page
@@ -139,9 +138,9 @@ const StyleBrands = () => {
               name="brands"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Brands you usually wear *</FormLabel>
+                  <FormLabel>Brands you usually wear (optional)</FormLabel>
                   <FormControl>
-                    <BrandMultiSelect value={field.value} onChange={field.onChange} />
+                    <BrandMultiSelect value={field.value || []} onChange={field.onChange} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

@@ -44,7 +44,7 @@ const WOMEN_BOTTOMWEAR_SIZES = Array.from({length: 15}, (_, i) => (24 + i).toStr
 const Index = () => {
   const navigate = useNavigate();
   const profile = getProfile();
-  const [heightUnit, setHeightUnit] = useState<'ft' | 'cm'>('ft');
+  const [heightUnit, setHeightUnit] = useState<'ft-in' | 'cm'>('ft-in');
   const [loading, setLoading] = useState(true);
   
   const form = useForm<QuickProfileFormData>({
@@ -52,10 +52,12 @@ const Index = () => {
     defaultValues: {
       gender: (profile?.gender as 'men' | 'women') || 'men',
       height: {
-        value: profile?.height?.value || 0,
-        unit: (profile?.height?.unit as 'ft' | 'cm') || 'ft'
+        feet: profile?.height?.feet || 5,
+        inches: profile?.height?.inches || 0,
+        cm: profile?.height?.cm || undefined,
+        unit: (profile?.height?.unit as 'ft-in' | 'cm') || 'ft-in'
       },
-      weight: profile?.weight,
+      weight: profile?.weight || 70,
       bodyType: (profile?.bodyType as 'slim' | 'athletic' | 'average' | 'curvy' | 'stocky') || 'average',
       preferredFit: (profile?.preferredFit as 'slim' | 'regular' | 'relaxed' | 'oversized') || 'regular',
       topWearSize: profile?.topWearSize || "",
@@ -78,12 +80,11 @@ const Index = () => {
           const hasCompleteProfile = userProfile.gender && 
             userProfile.height_value && 
             userProfile.height_unit && 
+            userProfile.weight &&
             userProfile.body_type && 
             userProfile.preferred_fit && 
             userProfile.top_wear_size && 
             userProfile.bottom_wear_size && 
-            userProfile.brands && 
-            userProfile.brands.length > 0 && 
             userProfile.budget_range;
 
           // If profile is complete, redirect to analyze page
@@ -93,19 +94,34 @@ const Index = () => {
           }
 
           // Otherwise, pre-fill the form for editing
+          const heightUnit = userProfile.height_unit as 'ft-in' | 'cm';
+          let heightData: {
+            feet?: number;
+            inches?: number;
+            cm?: number;
+            unit: 'ft-in' | 'cm';
+          };
+          
+          if (heightUnit === 'ft-in') {
+            // Convert total inches back to feet and inches
+            const totalInches = userProfile.height_value;
+            const feet = Math.floor(totalInches / 12);
+            const inches = totalInches % 12;
+            heightData = { feet, inches, cm: undefined, unit: 'ft-in' };
+          } else {
+            heightData = { feet: undefined, inches: undefined, cm: userProfile.height_value, unit: 'cm' };
+          }
+
           form.reset({
             gender: userProfile.gender as 'men' | 'women',
-            height: {
-              value: userProfile.height_value,
-              unit: userProfile.height_unit as 'ft' | 'cm'
-            },
-            weight: userProfile.weight || undefined,
+            height: heightData,
+            weight: userProfile.weight || 70,
             bodyType: userProfile.body_type as any,
             preferredFit: userProfile.preferred_fit as any,
             topWearSize: userProfile.top_wear_size || "",
             bottomWearSize: userProfile.bottom_wear_size || ""
           });
-          setHeightUnit(userProfile.height_unit as 'ft' | 'cm');
+          setHeightUnit(heightUnit);
         }
       }
       setLoading(false);
@@ -121,9 +137,9 @@ const Index = () => {
     const profileData: QuickProfileData = {
       gender: data.gender,
       height: {
-        value: data.height.value,
+        ...data.height,
         unit: data.height.unit
-      },
+      } as QuickProfileData['height'],
       weight: data.weight,
       bodyType: data.bodyType,
       preferredFit: data.preferredFit,
@@ -188,54 +204,115 @@ const Index = () => {
                 )}
               />
 
-              <FormField
-                control={form.control}
-                name="height.value"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Height *</FormLabel>
-                    <div className="flex gap-2">
-                      <FormControl>
-                        <Input 
-                          type="number" 
-                          placeholder={heightUnit === 'ft' ? "5.10" : "175"}
-                          {...field}
-                          onChange={e => field.onChange(parseFloat(e.target.value))}
-                        />
-                      </FormControl>
-                      <Select 
-                        value={heightUnit} 
-                        onValueChange={(value: 'ft' | 'cm') => {
-                          setHeightUnit(value);
-                          form.setValue('height.unit', value);
-                        }}
-                      >
-                        <SelectTrigger className="w-24">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="ft">ft</SelectItem>
-                          <SelectItem value="cm">cm</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+              <div className="space-y-2">
+                <FormLabel>Height *</FormLabel>
+                <div className="flex gap-2 items-start">
+                  {heightUnit === 'ft-in' ? (
+                    <>
+                      <FormField
+                        control={form.control}
+                        name="height.feet"
+                        render={({ field }) => (
+                          <FormItem className="flex-1">
+                            <Select 
+                              value={field.value?.toString()} 
+                              onValueChange={(value) => field.onChange(parseInt(value))}
+                            >
+                              <FormControl>
+                                <SelectTrigger>
+                                  <SelectValue placeholder="Feet" />
+                                </SelectTrigger>
+                              </FormControl>
+                              <SelectContent className="bg-background z-50">
+                                {[4, 5, 6, 7, 8].map((ft) => (
+                                  <SelectItem key={ft} value={ft.toString()}>
+                                    {ft} ft
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <FormField
+                        control={form.control}
+                        name="height.inches"
+                        render={({ field }) => (
+                          <FormItem className="flex-1">
+                            <Select 
+                              value={field.value?.toString()} 
+                              onValueChange={(value) => field.onChange(parseInt(value))}
+                            >
+                              <FormControl>
+                                <SelectTrigger>
+                                  <SelectValue placeholder="Inches" />
+                                </SelectTrigger>
+                              </FormControl>
+                              <SelectContent className="bg-background z-50">
+                                {Array.from({ length: 12 }, (_, i) => i).map((inch) => (
+                                  <SelectItem key={inch} value={inch.toString()}>
+                                    {inch} in
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </>
+                  ) : (
+                    <FormField
+                      control={form.control}
+                      name="height.cm"
+                      render={({ field }) => (
+                        <FormItem className="flex-1">
+                          <FormControl>
+                            <Input 
+                              type="number" 
+                              placeholder="175"
+                              {...field}
+                              value={field.value || ''}
+                              onChange={e => field.onChange(e.target.value ? parseFloat(e.target.value) : undefined)}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  )}
+                  <Select 
+                    value={heightUnit} 
+                    onValueChange={(value: 'ft-in' | 'cm') => {
+                      setHeightUnit(value);
+                      form.setValue('height.unit', value);
+                    }}
+                  >
+                    <SelectTrigger className="w-32">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="bg-background z-50">
+                      <SelectItem value="ft-in">Feet/Inches</SelectItem>
+                      <SelectItem value="cm">CM</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
 
               <FormField
                 control={form.control}
                 name="weight"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Weight (optional)</FormLabel>
+                    <FormLabel>Weight (kg) *</FormLabel>
                     <div className="flex gap-2">
                       <FormControl>
                         <Input 
                           type="number" 
                           placeholder="75"
                           {...field}
+                          value={field.value || ''}
                           onChange={e => field.onChange(e.target.value ? parseFloat(e.target.value) : undefined)}
                         />
                       </FormControl>
