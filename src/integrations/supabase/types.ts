@@ -105,6 +105,7 @@ export type Database = {
           height_unit: string
           height_value: number
           id: string
+          material_preferences: string[] | null
           preferred_fit: string
           style_preferences: string[] | null
           top_wear_size: string
@@ -122,6 +123,7 @@ export type Database = {
           height_unit: string
           height_value: number
           id?: string
+          material_preferences?: string[] | null
           preferred_fit: string
           style_preferences?: string[] | null
           top_wear_size: string
@@ -139,6 +141,7 @@ export type Database = {
           height_unit?: string
           height_value?: number
           id?: string
+          material_preferences?: string[] | null
           preferred_fit?: string
           style_preferences?: string[] | null
           top_wear_size?: string

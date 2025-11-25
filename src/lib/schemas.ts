@@ -26,7 +26,8 @@ export const quickProfileSchema = z.object({
 export const styleBrandsSchema = z.object({
   brands: z.array(z.string()).optional(),
   budgetRange: z.string().min(1, "Budget range is required"),
-  stylePreferences: z.array(z.string()).optional()
+  stylePreferences: z.array(z.string()).optional(),
+  materialPreferences: z.array(z.string()).optional()
 });
 
 export type QuickProfileFormData = z.infer<typeof quickProfileSchema>;
