@@ -236,11 +236,21 @@ const ProductAnalysis = () => {
             <div className="space-y-4">
               {previousAnalyses.map((analysis) => {
                 const recommendation = analysis.final_recommendation as any;
-                const recommendationText = recommendation?.recommendation || 'N/A';
+                const decision = recommendation?.decision || 'N/A';
                 
-                const getBadgeVariant = (rec: string) => {
-                  if (rec.toLowerCase().includes('recommended') && !rec.toLowerCase().includes('not')) return 'default';
-                  if (rec.toLowerCase().includes('caution')) return 'secondary';
+                // Convert decision to user-friendly text
+                const getRecommendationText = (decision: string) => {
+                  if (decision === 'purchase') return 'Recommended';
+                  if (decision === 'caution') return 'Consider with Caution';
+                  if (decision === 'do_not_purchase') return 'Not Recommended';
+                  return 'N/A';
+                };
+                
+                const recommendationText = getRecommendationText(decision);
+                
+                const getBadgeVariant = (decision: string) => {
+                  if (decision === 'purchase') return 'default';
+                  if (decision === 'caution') return 'secondary';
                   return 'destructive';
                 };
 
@@ -260,7 +270,7 @@ const ProductAnalysis = () => {
                           <span className="truncate">{analysis.product_url}</span>
                           <ExternalLink className="w-3 h-3 flex-shrink-0" />
                         </a>
-                        <Badge variant={getBadgeVariant(recommendationText)}>
+                        <Badge variant={getBadgeVariant(decision)}>
                           {recommendationText}
                         </Badge>
                       </div>
