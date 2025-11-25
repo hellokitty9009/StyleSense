@@ -16,6 +16,7 @@ export interface UserProfile {
   brands?: string[];
   budgetRange: string;
   stylePreferences?: string[];
+  materialPreferences?: string[];
 }
 
 export interface QuickProfileData {
@@ -37,4 +38,5 @@ export interface StyleBrandsData {
   brands?: string[];
   budgetRange: string;
   stylePreferences?: string[];
+  materialPreferences?: string[];
 }

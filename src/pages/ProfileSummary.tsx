@@ -108,7 +108,8 @@ const ProfileSummary = () => {
         bottom_wear_size: profile.bottomWearSize || '',
         brands: profile.brands || [],
         budget_range: profile.budgetRange || '',
-        style_preferences: profile.stylePreferences || []
+        style_preferences: profile.stylePreferences || [],
+        material_preferences: profile.materialPreferences || []
       };
 
       // Save or update profile in database
@@ -216,7 +217,7 @@ const ProfileSummary = () => {
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Brands:</span>
-                  <span className="font-medium text-right">{profile.brands?.join(", ")}</span>
+                  <span className="font-medium text-right">{profile.brands?.join(", ") || "None selected"}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Budget:</span>
@@ -227,6 +228,14 @@ const ProfileSummary = () => {
                     <span className="text-muted-foreground">Style:</span>
                     <span className="font-medium text-right">
                       {profile.stylePreferences.join(", ")}
+                    </span>
+                  </div>
+                )}
+                {profile.materialPreferences && profile.materialPreferences.length > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Materials:</span>
+                    <span className="font-medium text-right">
+                      {profile.materialPreferences.join(", ")}
                     </span>
                   </div>
                 )}

@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { BodyTypeCard } from "@/components/onboarding/BodyTypeCard";
 import { BrandMultiSelect } from "@/components/onboarding/BrandMultiSelect";
+import { MaterialSelect } from "@/components/onboarding/MaterialSelect";
 import { ProfileMenu } from "@/components/auth/ProfileMenu";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -87,7 +88,8 @@ const profileSchema = z.object({
   bottomWearSize: z.string().min(1),
   brands: z.array(z.string()).optional(),
   budgetRange: z.string().min(1, "Select your budget range"),
-  stylePreferences: z.array(z.string()).optional()
+  stylePreferences: z.array(z.string()).optional(),
+  materialPreferences: z.array(z.string()).optional()
 });
 
 type ProfileFormData = z.infer<typeof profileSchema>;
@@ -113,7 +115,8 @@ const EditProfile = () => {
       bottomWearSize: '',
       brands: [],
       budgetRange: '',
-      stylePreferences: []
+      stylePreferences: [],
+      materialPreferences: []
     }
   });
 
@@ -164,7 +167,8 @@ const EditProfile = () => {
           bottomWearSize: profile.bottom_wear_size,
           brands: profile.brands || [],
           budgetRange: profile.budget_range,
-          stylePreferences: profile.style_preferences || []
+          stylePreferences: profile.style_preferences || [],
+          materialPreferences: profile.material_preferences || []
         });
         setHeightUnit(heightUnit);
         setSelectedStyles(profile.style_preferences || []);
@@ -217,6 +221,7 @@ const EditProfile = () => {
           brands: data.brands || [],
           budget_range: data.budgetRange,
           style_preferences: selectedStyles,
+          material_preferences: data.materialPreferences || [],
           updated_at: new Date().toISOString()
         })
         .eq('user_id', user.id);
@@ -641,6 +646,33 @@ const EditProfile = () => {
                     </Badge>
                   ))}
                 </div>
+              </CardContent>
+            </Card>
+
+            {/* Material Preferences Section */}
+            <Card>
+              <CardHeader>
+                <CardTitle>🧵 Material Preferences (Optional)</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <FormField
+                  control={form.control}
+                  name="materialPreferences"
+                  render={({ field }) => (
+                    <FormItem>
+                      <p className="text-sm text-muted-foreground mb-3">
+                        Select the fabrics you prefer for your clothing
+                      </p>
+                      <FormControl>
+                        <MaterialSelect
+                          value={field.value || []}
+                          onChange={field.onChange}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
               </CardContent>
             </Card>
 

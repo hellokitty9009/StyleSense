@@ -7,6 +7,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { ProgressIndicator } from "@/components/onboarding/ProgressIndicator";
 import { BrandMultiSelect } from "@/components/onboarding/BrandMultiSelect";
+import { MaterialSelect } from "@/components/onboarding/MaterialSelect";
 import { styleBrandsSchema, StyleBrandsFormData } from "@/lib/schemas";
 import { saveStyleBrands, getProfile } from "@/lib/profileStorage";
 import { Badge } from "@/components/ui/badge";
@@ -36,7 +37,8 @@ const StyleBrands = () => {
     defaultValues: {
       brands: profile?.brands || [],
       budgetRange: profile?.budgetRange || "",
-      stylePreferences: profile?.stylePreferences || []
+      stylePreferences: profile?.stylePreferences || [],
+      materialPreferences: profile?.materialPreferences || []
     }
   });
 
@@ -72,7 +74,8 @@ const StyleBrands = () => {
           form.reset({
             brands: userProfile.brands,
             budgetRange: userProfile.budget_range,
-            stylePreferences: userProfile.style_preferences || []
+            stylePreferences: userProfile.style_preferences || [],
+            materialPreferences: userProfile.material_preferences || []
           });
           setSelectedStyles(userProfile.style_preferences || []);
         }
@@ -94,7 +97,8 @@ const StyleBrands = () => {
     saveStyleBrands({
       brands: data.brands,
       budgetRange: data.budgetRange,
-      stylePreferences: selectedStyles
+      stylePreferences: selectedStyles,
+      materialPreferences: data.materialPreferences
     });
     navigate("/summary");
   };
@@ -185,6 +189,23 @@ const StyleBrands = () => {
                 ))}
               </div>
             </div>
+
+            <FormField
+              control={form.control}
+              name="materialPreferences"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Preferred Clothing Materials (optional)</FormLabel>
+                  <p className="text-sm text-muted-foreground mb-3">
+                    Select the fabrics you prefer for your clothing
+                  </p>
+                  <FormControl>
+                    <MaterialSelect value={field.value || []} onChange={field.onChange} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
             <Button type="submit" size="lg" className="w-full">
               Next →
