@@ -1,12 +1,12 @@
 import { useState, useEffect } from "react";
-import { Sparkles } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ProgressIndicator } from "@/components/onboarding/ProgressIndicator";
 import { ProfileMenu } from "@/components/auth/ProfileMenu";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
+import { Badge } from "@/components/ui/badge";
 
 const ProductAnalysis = () => {
   const navigate = useNavigate();
@@ -16,6 +16,7 @@ const ProductAnalysis = () => {
   const [status, setStatus] = useState("");
   const [userProfile, setUserProfile] = useState<any>(null);
   const [userName, setUserName] = useState<string>('');
+  const [previousAnalyses, setPreviousAnalyses] = useState<any[]>([]);
 
   useEffect(() => {
     const fetchProfile = async () => {
@@ -47,6 +48,17 @@ const ProductAnalysis = () => {
       }
 
       setUserProfile(profile);
+
+      // Fetch previous analyses
+      const { data: analyses } = await supabase
+        .from('product_analyses')
+        .select('*')
+        .eq('profile_id', profile.id)
+        .order('created_at', { ascending: false });
+
+      if (analyses) {
+        setPreviousAnalyses(analyses);
+      }
     };
 
     fetchProfile();
@@ -146,6 +158,19 @@ const ProductAnalysis = () => {
       // Navigate to results page
       navigate(`/analysis-result/${analysisData.id}`);
       
+      // Refresh the analyses list
+      if (userProfile) {
+        const { data: analyses } = await supabase
+          .from('product_analyses')
+          .select('*')
+          .eq('profile_id', userProfile.id)
+          .order('created_at', { ascending: false });
+        
+        if (analyses) {
+          setPreviousAnalyses(analyses);
+        }
+      }
+      
     } catch (error) {
       console.error('Error during analysis:', error);
       toast({
@@ -193,15 +218,6 @@ const ProductAnalysis = () => {
             </div>
           </div>
 
-          <div className="pt-4 border-t">
-            <p className="text-sm text-muted-foreground mb-2">Supports:</p>
-            <ul className="text-sm text-muted-foreground space-y-1">
-              <li>• Amazon, Flipkart, Myntra</li>
-              <li>• Ajio, Nykaa Fashion</li>
-              <li>• Brand websites (Zara, H&M, etc.)</li>
-            </ul>
-          </div>
-
           {loading && (
             <div className="pt-4 space-y-2">
               <div className="h-2 bg-primary/20 rounded-full overflow-hidden">
@@ -213,6 +229,55 @@ const ProductAnalysis = () => {
             </div>
           )}
         </div>
+
+        {previousAnalyses.length > 0 && (
+          <div className="mt-8">
+            <h2 className="text-2xl font-semibold mb-4">Previous Analyses</h2>
+            <div className="space-y-4">
+              {previousAnalyses.map((analysis) => {
+                const recommendation = analysis.final_recommendation as any;
+                const recommendationText = recommendation?.recommendation || 'N/A';
+                
+                const getBadgeVariant = (rec: string) => {
+                  if (rec.toLowerCase().includes('recommended') && !rec.toLowerCase().includes('not')) return 'default';
+                  if (rec.toLowerCase().includes('caution')) return 'secondary';
+                  return 'destructive';
+                };
+
+                return (
+                  <div key={analysis.id} className="bg-card border rounded-lg p-4 hover:border-primary/50 transition-colors">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="flex-1 min-w-0">
+                        <h3 className="font-semibold text-lg mb-1 truncate">
+                          {analysis.product_name || 'Unnamed Product'}
+                        </h3>
+                        <a 
+                          href={analysis.product_url} 
+                          target="_blank" 
+                          rel="noopener noreferrer"
+                          className="text-sm text-muted-foreground hover:text-primary flex items-center gap-1 mb-2"
+                        >
+                          <span className="truncate">{analysis.product_url}</span>
+                          <ExternalLink className="w-3 h-3 flex-shrink-0" />
+                        </a>
+                        <Badge variant={getBadgeVariant(recommendationText)}>
+                          {recommendationText}
+                        </Badge>
+                      </div>
+                      <Button 
+                        variant="outline" 
+                        size="sm"
+                        onClick={() => navigate(`/analysis-result/${analysis.id}`)}
+                      >
+                        View Details
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
