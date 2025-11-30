@@ -95,9 +95,13 @@ const ProfileSummary = () => {
         heightValue = profile.height?.cm || 170;
       }
 
+      // Get user name from auth metadata
+      const userName = user.user_metadata?.name || '';
+
       // Ensure required fields have values
       const profileData = {
         user_id: user.id,
+        name: userName,
         gender: profile.gender || 'men',
         height_value: heightValue,
         height_unit: heightUnit,

@@ -49,10 +49,10 @@ const WOMEN_BOTTOMWEAR_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'];
 
 const BUDGET_OPTIONS = [
   'Under ₹1,000',
-  '₹1,000 - ₹3,000',
-  '₹3,000 - ₹5,000',
-  '₹5,000 - ₹10,000',
-  'Above ₹10,000'
+  '₹1,000 – ₹2,500',
+  '₹2,500 – ₹5,000',
+  '₹5,000 – ₹10,000',
+  '₹10,000+'
 ];
 
 const STYLE_OPTIONS = [
@@ -102,6 +102,7 @@ const EditProfile = () => {
   const [heightUnit, setHeightUnit] = useState<'ft-in' | 'cm'>('ft-in');
   const [selectedStyles, setSelectedStyles] = useState<string[]>([]);
   const [userName, setUserName] = useState<string>('');
+  const [userNameInput, setUserNameInput] = useState<string>('');
 
   const form = useForm<ProfileFormData>({
     resolver: zodResolver(profileSchema),
@@ -132,11 +133,6 @@ const EditProfile = () => {
         return;
       }
 
-      // Set username from email (before @ symbol)
-      const email = user.email || '';
-      const username = email.split('@')[0];
-      setUserName(username);
-
       const { data: profile } = await supabase
         .from('user_profiles')
         .select('*')
@@ -144,6 +140,10 @@ const EditProfile = () => {
         .maybeSingle();
 
       if (profile) {
+        // Set username from profile or user metadata
+        const profileName = profile.name || user.user_metadata?.name || '';
+        setUserName(profileName);
+        setUserNameInput(profileName);
         const heightUnit = profile.height_unit as 'ft-in' | 'cm';
         let heightData;
         
@@ -210,6 +210,7 @@ const EditProfile = () => {
       const { error } = await supabase
         .from('user_profiles')
         .update({
+          name: userNameInput,
           gender: data.gender,
           height_value: heightValue,
           height_unit: data.height.unit,
@@ -274,14 +275,7 @@ const EditProfile = () => {
             <Sparkles className="w-5 h-5 mr-2" />
             Ask StyleSense
           </Button>
-          <div className="flex items-center gap-4">
-            {userName && (
-              <p className="text-sm text-muted-foreground">
-                Welcome, <span className="font-medium text-foreground">{userName}</span>
-              </p>
-            )}
-            <ProfileMenu />
-          </div>
+          <ProfileMenu />
         </div>
 
         <h1 className="text-4xl font-bold mb-2">Edit Your Profile</h1>
@@ -297,6 +291,16 @@ const EditProfile = () => {
                 <CardTitle>👤 Basics</CardTitle>
               </CardHeader>
               <CardContent className="space-y-6">
+                <div className="space-y-2">
+                  <Label htmlFor="userName">Name</Label>
+                  <Input
+                    id="userName"
+                    placeholder="Enter your name"
+                    value={userNameInput}
+                    onChange={(e) => setUserNameInput(e.target.value)}
+                  />
+                </div>
+
                 <FormField
                   control={form.control}
                   name="gender"
