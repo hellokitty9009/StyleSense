@@ -69,7 +69,7 @@ export const SignupForm = () => {
   const handleOtpVerification = async (otp: string) => {
     setIsLoading(true);
     try {
-      const { error } = await supabase.auth.verifyOtp({
+      const { data, error } = await supabase.auth.verifyOtp({
         email: userEmail,
         token: otp,
         type: 'signup',
@@ -77,12 +77,15 @@ export const SignupForm = () => {
 
       if (error) throw error;
 
-      toast({
-        title: "Email verified!",
-        description: "Welcome to StyleSense. Let's create your profile.",
-      });
+      if (data.session) {
+        toast({
+          title: "Email verified!",
+          description: "Welcome to StyleSense. Let's create your profile.",
+        });
 
-      navigate("/");
+        // Navigate to onboarding flow
+        navigate("/", { replace: true });
+      }
     } catch (error: any) {
       toast({
         title: "Verification failed",
