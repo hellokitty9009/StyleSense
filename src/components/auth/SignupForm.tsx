@@ -11,6 +11,7 @@ import { useToast } from "@/hooks/use-toast";
 
 const signupSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters").max(50),
+  email: z.string().email("Please enter a valid email address"),
   password: z.string().min(6, "Password must be at least 6 characters"),
 });
 
@@ -18,6 +19,8 @@ type SignupFormData = z.infer<typeof signupSchema>;
 
 export const SignupForm = () => {
   const [isLoading, setIsLoading] = useState(false);
+  const [showOtpInput, setShowOtpInput] = useState(false);
+  const [userEmail, setUserEmail] = useState("");
   const navigate = useNavigate();
   const { toast } = useToast();
 
@@ -32,27 +35,26 @@ export const SignupForm = () => {
   const onSubmit = async (data: SignupFormData) => {
     setIsLoading(true);
     try {
-      // Convert name to email format (e.g., "john" -> "john@stylesense.local")
-      const email = `${data.name.toLowerCase().replace(/\s+/g, '')}@stylesense.local`;
-
       const { error } = await supabase.auth.signUp({
-        email,
+        email: data.email,
         password: data.password,
         options: {
           data: {
             name: data.name,
           },
+          emailRedirectTo: `${window.location.origin}/`,
         },
       });
 
       if (error) throw error;
 
+      setUserEmail(data.email);
+      setShowOtpInput(true);
+      
       toast({
-        title: "Account created!",
-        description: "Welcome to StyleSense. Let's create your profile.",
+        title: "Verification code sent!",
+        description: "Please check your email for the verification code.",
       });
-
-      navigate("/");
     } catch (error: any) {
       toast({
         title: "Signup failed",
@@ -63,6 +65,85 @@ export const SignupForm = () => {
       setIsLoading(false);
     }
   };
+
+  const handleOtpVerification = async (otp: string) => {
+    setIsLoading(true);
+    try {
+      const { error } = await supabase.auth.verifyOtp({
+        email: userEmail,
+        token: otp,
+        type: 'signup',
+      });
+
+      if (error) throw error;
+
+      toast({
+        title: "Email verified!",
+        description: "Welcome to StyleSense. Let's create your profile.",
+      });
+
+      navigate("/");
+    } catch (error: any) {
+      toast({
+        title: "Verification failed",
+        description: error.message || "Invalid code. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  if (showOtpInput) {
+    return (
+      <div className="space-y-6">
+        <div className="text-center space-y-2">
+          <h2 className="text-2xl font-semibold">Verify Your Email</h2>
+          <p className="text-sm text-muted-foreground">
+            We sent a verification code to<br />
+            <span className="font-medium text-foreground">{userEmail}</span>
+          </p>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const formData = new FormData(e.currentTarget);
+            const otp = formData.get("otp") as string;
+            if (otp) handleOtpVerification(otp);
+          }}
+          className="space-y-6"
+        >
+          <div className="space-y-2">
+            <Label htmlFor="otp">Verification Code</Label>
+            <Input
+              id="otp"
+              name="otp"
+              placeholder="Enter 6-digit code"
+              maxLength={6}
+              disabled={isLoading}
+              className="text-center text-lg tracking-widest"
+            />
+          </div>
+
+          <Button type="submit" className="w-full" disabled={isLoading}>
+            {isLoading ? "Verifying..." : "Verify Email"}
+          </Button>
+
+          <p className="text-center text-sm text-muted-foreground">
+            Didn't receive the code?{" "}
+            <button
+              type="button"
+              onClick={() => setShowOtpInput(false)}
+              className="text-primary hover:underline"
+            >
+              Try again
+            </button>
+          </p>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
@@ -76,6 +157,20 @@ export const SignupForm = () => {
         />
         {errors.name && (
           <p className="text-sm text-destructive">{errors.name.message}</p>
+        )}
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="email">Email</Label>
+        <Input
+          id="email"
+          type="email"
+          placeholder="Enter your email"
+          {...register("email")}
+          disabled={isLoading}
+        />
+        {errors.email && (
+          <p className="text-sm text-destructive">{errors.email.message}</p>
         )}
       </div>
 

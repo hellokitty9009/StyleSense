@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 
 const loginSchema = z.object({
-  name: z.string().min(2, "Name must be at least 2 characters"),
+  email: z.string().email("Please enter a valid email address"),
   password: z.string().min(6, "Password must be at least 6 characters"),
 });
 
@@ -32,11 +32,8 @@ export const LoginForm = () => {
   const onSubmit = async (data: LoginFormData) => {
     setIsLoading(true);
     try {
-      // Convert name to email format (same as signup)
-      const email = `${data.name.toLowerCase().replace(/\s+/g, '')}@stylesense.local`;
-
       const { error } = await supabase.auth.signInWithPassword({
-        email,
+        email: data.email,
         password: data.password,
       });
 
@@ -89,15 +86,16 @@ export const LoginForm = () => {
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
       <div className="space-y-2">
-        <Label htmlFor="name">Name</Label>
+        <Label htmlFor="email">Email</Label>
         <Input
-          id="name"
-          placeholder="Enter your name"
-          {...register("name")}
+          id="email"
+          type="email"
+          placeholder="Enter your email"
+          {...register("email")}
           disabled={isLoading}
         />
-        {errors.name && (
-          <p className="text-sm text-destructive">{errors.name.message}</p>
+        {errors.email && (
+          <p className="text-sm text-destructive">{errors.email.message}</p>
         )}
       </div>
 
