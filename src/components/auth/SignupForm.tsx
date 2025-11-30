@@ -97,6 +97,31 @@ export const SignupForm = () => {
     }
   };
 
+  const handleResendOtp = async () => {
+    setIsLoading(true);
+    try {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: userEmail,
+      });
+
+      if (error) throw error;
+
+      toast({
+        title: "Code sent!",
+        description: "A new verification code has been sent to your email.",
+      });
+    } catch (error: any) {
+      toast({
+        title: "Failed to resend code",
+        description: error.message || "Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   if (showOtpInput) {
     return (
       <div className="space-y-6">
@@ -137,10 +162,11 @@ export const SignupForm = () => {
             Didn't receive the code?{" "}
             <button
               type="button"
-              onClick={() => setShowOtpInput(false)}
-              className="text-primary hover:underline"
+              onClick={handleResendOtp}
+              disabled={isLoading}
+              className="text-primary hover:underline disabled:opacity-50"
             >
-              Try again
+              Resend code
             </button>
           </p>
         </form>
