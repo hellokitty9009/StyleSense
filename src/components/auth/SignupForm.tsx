@@ -21,6 +21,7 @@ export const SignupForm = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [showOtpInput, setShowOtpInput] = useState(false);
   const [userEmail, setUserEmail] = useState("");
+  const [userName, setUserName] = useState("");
   const navigate = useNavigate();
   const { toast } = useToast();
 
@@ -52,12 +53,13 @@ export const SignupForm = () => {
       if (signUpData.session) {
         toast({
           title: "Account created!",
-          description: "Welcome to StyleSense. Let's create your profile.",
+          description: `Welcome, ${data.name}! Let's create your profile.`,
         });
         navigate("/", { replace: true });
       } else {
         // Email verification required
         setUserEmail(data.email);
+        setUserName(data.name);
         setShowOtpInput(true);
         
         toast({
@@ -90,7 +92,7 @@ export const SignupForm = () => {
       if (data.session) {
         toast({
           title: "Email verified!",
-          description: "Welcome to StyleSense. Let's create your profile.",
+          description: `Welcome, ${userName}! Let's create your profile.`,
         });
 
         // Navigate to onboarding flow
