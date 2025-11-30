@@ -35,7 +35,7 @@ export const SignupForm = () => {
   const onSubmit = async (data: SignupFormData) => {
     setIsLoading(true);
     try {
-      const { error } = await supabase.auth.signUp({
+      const { data: signUpData, error } = await supabase.auth.signUp({
         email: data.email,
         password: data.password,
         options: {
@@ -48,13 +48,23 @@ export const SignupForm = () => {
 
       if (error) throw error;
 
-      setUserEmail(data.email);
-      setShowOtpInput(true);
-      
-      toast({
-        title: "Verification code sent!",
-        description: "Please check your email for the verification code.",
-      });
+      // Check if user is auto-confirmed (no email verification needed)
+      if (signUpData.session) {
+        toast({
+          title: "Account created!",
+          description: "Welcome to StyleSense. Let's create your profile.",
+        });
+        navigate("/", { replace: true });
+      } else {
+        // Email verification required
+        setUserEmail(data.email);
+        setShowOtpInput(true);
+        
+        toast({
+          title: "Verification code sent!",
+          description: "Please check your email for the verification code.",
+        });
+      }
     } catch (error: any) {
       toast({
         title: "Signup failed",
