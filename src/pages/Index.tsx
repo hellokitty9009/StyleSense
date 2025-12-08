@@ -50,7 +50,7 @@ const Index = () => {
   const form = useForm<QuickProfileFormData>({
     resolver: zodResolver(quickProfileSchema),
     defaultValues: {
-      gender: (profile?.gender as 'men' | 'women') || 'men',
+      gender: (profile?.gender as 'male' | 'female') || 'male',
       height: {
         feet: profile?.height?.feet || 5,
         inches: profile?.height?.inches || 0,
@@ -113,7 +113,7 @@ const Index = () => {
           }
 
           form.reset({
-            gender: userProfile.gender as 'men' | 'women',
+            gender: userProfile.gender as 'male' | 'female',
             height: heightData,
             weight: userProfile.weight || 70,
             bodyType: userProfile.body_type as any,
@@ -190,12 +190,12 @@ const Index = () => {
                     <FormControl>
                       <RadioGroup onValueChange={field.onChange} value={field.value} className="flex gap-4">
                         <div className="flex items-center space-x-2">
-                          <RadioGroupItem value="men" id="men" />
-                          <label htmlFor="men" className="cursor-pointer">Men</label>
+                          <RadioGroupItem value="male" id="male" />
+                          <label htmlFor="male" className="cursor-pointer">Male</label>
                         </div>
                         <div className="flex items-center space-x-2">
-                          <RadioGroupItem value="women" id="women" />
-                          <label htmlFor="women" className="cursor-pointer">Women</label>
+                          <RadioGroupItem value="female" id="female" />
+                          <label htmlFor="female" className="cursor-pointer">Female</label>
                         </div>
                       </RadioGroup>
                     </FormControl>
@@ -386,8 +386,8 @@ const Index = () => {
                 control={form.control}
                 name="topWearSize"
                 render={({ field }) => {
-                  const sizes = watchGender === 'men' ? MEN_TOPWEAR_SIZES : WOMEN_TOPWEAR_SIZES;
-                  const ranges = watchGender === 'men' ? MEN_TOPWEAR_RANGES : WOMEN_TOPWEAR_RANGES;
+                  const sizes = watchGender === 'male' ? MEN_TOPWEAR_SIZES : WOMEN_TOPWEAR_SIZES;
+                  const ranges = watchGender === 'male' ? MEN_TOPWEAR_RANGES : WOMEN_TOPWEAR_RANGES;
                   
                   return (
                     <FormItem>
@@ -425,7 +425,7 @@ const Index = () => {
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent className="bg-background z-50">
-                        {(watchGender === 'men' ? MEN_BOTTOMWEAR_SIZES : WOMEN_BOTTOMWEAR_SIZES).map((size) => (
+                        {(watchGender === 'male' ? MEN_BOTTOMWEAR_SIZES : WOMEN_BOTTOMWEAR_SIZES).map((size) => (
                           <SelectItem key={size} value={size}>
                             {size}
                           </SelectItem>

@@ -98,7 +98,7 @@ const ProfileSummary = () => {
       // Ensure required fields have values
       const profileData = {
         user_id: user.id,
-        gender: profile.gender || 'men',
+        gender: profile.gender || 'male',
         height_value: heightValue,
         height_unit: heightUnit,
         weight: profile.weight || 70,

@@ -76,7 +76,7 @@ const STYLE_OPTIONS = [
 ];
 
 const profileSchema = z.object({
-  gender: z.enum(['men', 'women']),
+  gender: z.enum(['male', 'female']),
   height: z.object({
     feet: z.number().min(4).max(8).optional(),
     inches: z.number().min(0).max(11).optional(),
@@ -116,7 +116,7 @@ const EditProfile = () => {
   const form = useForm<ProfileFormData>({
     resolver: zodResolver(profileSchema),
     defaultValues: {
-      gender: 'men',
+      gender: 'male',
       height: { feet: 5, inches: 0, cm: undefined, unit: 'ft-in' },
       weight: 70,
       bodyType: 'average',
@@ -168,7 +168,7 @@ const EditProfile = () => {
         }
 
         form.reset({
-          gender: profile.gender as 'men' | 'women',
+          gender: profile.gender as 'male' | 'female',
           height: heightData,
           weight: profile.weight || 70,
           bodyType: profile.body_type as any,
@@ -267,10 +267,10 @@ const EditProfile = () => {
     );
   }
 
-  const topWearSizes = watchGender === 'men' ? MEN_TOPWEAR_SIZES : WOMEN_TOPWEAR_SIZES;
-  const topWearRanges = watchGender === 'men' ? MEN_TOPWEAR_RANGES : WOMEN_TOPWEAR_RANGES;
-  const bottomWearSizes = watchGender === 'men' ? MEN_BOTTOMWEAR_SIZES : WOMEN_BOTTOMWEAR_SIZES;
-  const bottomWearRanges = watchGender === 'women' ? WOMEN_BOTTOMWEAR_RANGES : null;
+  const topWearSizes = watchGender === 'male' ? MEN_TOPWEAR_SIZES : WOMEN_TOPWEAR_SIZES;
+  const topWearRanges = watchGender === 'male' ? MEN_TOPWEAR_RANGES : WOMEN_TOPWEAR_RANGES;
+  const bottomWearSizes = watchGender === 'male' ? MEN_BOTTOMWEAR_SIZES : WOMEN_BOTTOMWEAR_SIZES;
+  const bottomWearRanges = watchGender === 'female' ? WOMEN_BOTTOMWEAR_RANGES : null;
 
   return (
     <div className="min-h-screen bg-background px-4 py-8">
@@ -322,12 +322,12 @@ const EditProfile = () => {
                           disabled
                         >
                           <div className="flex items-center space-x-2">
-                            <RadioGroupItem value="men" id="men" disabled />
-                            <Label htmlFor="men" className="cursor-not-allowed opacity-50">Men</Label>
+                            <RadioGroupItem value="male" id="male" disabled />
+                            <Label htmlFor="male" className="cursor-not-allowed opacity-50">Male</Label>
                           </div>
                           <div className="flex items-center space-x-2">
-                            <RadioGroupItem value="women" id="women" disabled />
-                            <Label htmlFor="women" className="cursor-not-allowed opacity-50">Women</Label>
+                            <RadioGroupItem value="female" id="female" disabled />
+                            <Label htmlFor="female" className="cursor-not-allowed opacity-50">Female</Label>
                           </div>
                         </RadioGroup>
                       </FormControl>

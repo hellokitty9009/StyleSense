@@ -1,7 +1,7 @@
 export interface UserProfile {
   id?: string;
   user_id?: string;
-  gender: 'men' | 'women';
+  gender: 'male' | 'female';
   height: {
     feet?: number;
     inches?: number;
@@ -20,7 +20,7 @@ export interface UserProfile {
 }
 
 export interface QuickProfileData {
-  gender: 'men' | 'women';
+  gender: 'male' | 'female';
   height: {
     feet?: number;
     inches?: number;
