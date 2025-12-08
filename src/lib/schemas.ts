@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const quickProfileSchema = z.object({
-  gender: z.enum(['men', 'women']),
+  gender: z.enum(['male', 'female']),
   height: z.object({
     feet: z.number().min(4).max(8).optional(),
     inches: z.number().min(0).max(11).optional(),
