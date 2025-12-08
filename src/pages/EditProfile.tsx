@@ -45,7 +45,17 @@ const WOMEN_TOPWEAR_RANGES: Record<string, string> = {
 };
 
 const MEN_BOTTOMWEAR_SIZES = ['28', '30', '32', '34', '36', '38', '40', '42', '44'];
-const WOMEN_BOTTOMWEAR_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'];
+const WOMEN_BOTTOMWEAR_SIZES = ['26', '28', '30', '32', '34', '36', '38'];
+
+const WOMEN_BOTTOMWEAR_RANGES: Record<string, string> = {
+  '26': 'XS (26)',
+  '28': 'S (28)',
+  '30': 'M (30)',
+  '32': 'L (32)',
+  '34': 'XL (34)',
+  '36': 'XXL (36)',
+  '38': '3XL (38)'
+};
 
 const BUDGET_OPTIONS = [
   'Under ₹1,000',
@@ -260,6 +270,7 @@ const EditProfile = () => {
   const topWearSizes = watchGender === 'men' ? MEN_TOPWEAR_SIZES : WOMEN_TOPWEAR_SIZES;
   const topWearRanges = watchGender === 'men' ? MEN_TOPWEAR_RANGES : WOMEN_TOPWEAR_RANGES;
   const bottomWearSizes = watchGender === 'men' ? MEN_BOTTOMWEAR_SIZES : WOMEN_BOTTOMWEAR_SIZES;
+  const bottomWearRanges = watchGender === 'women' ? WOMEN_BOTTOMWEAR_RANGES : null;
 
   return (
     <div className="min-h-screen bg-background px-4 py-8">
@@ -552,7 +563,7 @@ const EditProfile = () => {
                         <SelectContent className="bg-background z-50">
                           {bottomWearSizes.map((size) => (
                             <SelectItem key={size} value={size}>
-                              {size}
+                              {bottomWearRanges ? bottomWearRanges[size] : size}
                             </SelectItem>
                           ))}
                         </SelectContent>
