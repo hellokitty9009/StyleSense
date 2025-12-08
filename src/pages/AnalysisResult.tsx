@@ -340,7 +340,7 @@ const AnalysisResult = () => {
 
         {/* Action Buttons */}
         <div className="flex gap-4 justify-center">
-          <Button onClick={() => navigate("/product-analysis")} size="lg">
+          <Button onClick={() => navigate("/analyze")} size="lg">
             Analyze Another Product
           </Button>
           <Button onClick={() => navigate("/summary")} variant="outline" size="lg">
