@@ -46,7 +46,38 @@ Based only on the product details provided (reviews, FAQs, specs), generate a st
 - If data is missing for a section, explicitly state "Not enough information on the product page."
 - When reviews conflict, summarize both sides and indicate which is dominant.
 - Keep writing concise, factual, and neutral. Avoid marketing or sales-like phrasing.
-- Tailor the final recommendation logically to the persona's body type and fit preference.`;
+- Tailor the final recommendation logically to the persona's body type and fit preference.
+
+📏 CRITICAL: SIZE vs FIT Evidence Separation
+SIZE ANALYSIS - Include ONLY evidence about:
+- Sizing labels (S/M/L/XL, numeric sizes like 32, 34, etc.)
+- "Runs small", "runs large", "true to size" mentions
+- Size chart accuracy comments
+- Recommendations to size up or size down
+- Comparisons to other brands' sizing
+DO NOT include fit, drape, comfort, or silhouette comments in size analysis.
+
+FIT ANALYSIS - Include ONLY evidence about:
+- How the garment drapes on the body (loose, tight, boxy, slim)
+- Silhouette and shape when worn
+- Comfort during wear or movement
+- Body type compatibility and how it looks on different body types
+- Length, coverage, and proportion feedback
+DO NOT include sizing label recommendations in fit analysis.
+
+🔐 CRITICAL: AUTHENTICITY Definition
+AUTHENTICITY - Include ONLY evidence about:
+- Product received matches the listing photos/description
+- Brand genuineness concerns (fake/counterfeit mentions)
+- Packaging, tags, and labels authenticity
+- "Exactly as shown" or "not as expected/different from photos" comments
+- Seller reliability signals
+DO NOT include material quality, fabric feel, or durability in authenticity - those belong in Material Quality.
+
+📊 DATA QUALITY Classification
+For each section, assess data quality:
+- "solid": 5+ consistent review mentions OR clear consensus from multiple sources
+- "sparse": Fewer than 5 mentions, conflicting data, or mostly inferred from limited information`;
 
     const userPrompt = `User Profile:
 - Gender: ${userProfile.gender}
@@ -105,11 +136,12 @@ Analyze this product and provide your recommendations.`;
                   properties: {
                     summary: { type: 'string', description: 'Summary of sizing feedback from reviews' },
                     runs: { type: 'string', enum: ['true_to_size', 'small', 'large'], description: 'Whether product runs true to size, small, or large' },
-                    guidance: { type: 'string', description: 'Specific sizing guidance for the user' },
+                    why: { type: 'string', description: 'Brief explanation of why this sizing conclusion was reached' },
+                    data_quality: { type: 'string', enum: ['solid', 'sparse'], description: 'solid = 5+ consistent reviews about sizing, sparse = fewer or conflicting data' },
                     confidence: { type: 'string', enum: ['low', 'medium', 'high'], description: 'Confidence level based on available data' },
-                    detailed_evidence: { type: 'array', items: { type: 'string' }, description: 'Array of factual bullet points from reviews and product content about sizing' }
+                    detailed_evidence: { type: 'array', items: { type: 'string' }, description: 'ONLY sizing evidence: size labels, runs small/large, size up/down recommendations. NO fit/comfort/drape comments.' }
                   },
-                  required: ['summary', 'runs', 'guidance', 'confidence', 'detailed_evidence']
+                  required: ['summary', 'runs', 'why', 'data_quality', 'confidence', 'detailed_evidence']
                 },
                 material_quality: {
                   type: 'object',
@@ -117,10 +149,12 @@ Analyze this product and provide your recommendations.`;
                     summary: { type: 'string', description: 'Overall material quality assessment' },
                     durability: { type: 'string', description: 'Durability and wash feedback' },
                     feel: { type: 'string', description: 'Feel, comfort, and breathability' },
+                    why: { type: 'string', description: 'Brief explanation of the material quality assessment' },
+                    data_quality: { type: 'string', enum: ['solid', 'sparse'], description: 'solid = 5+ consistent reviews about material, sparse = fewer or conflicting data' },
                     confidence: { type: 'string', enum: ['low', 'medium', 'high'] },
-                    detailed_evidence: { type: 'array', items: { type: 'string' }, description: 'Array of factual bullet points about material quality from reviews' }
+                    detailed_evidence: { type: 'array', items: { type: 'string' }, description: 'Evidence about material quality, fabric feel, durability, washing experience from reviews' }
                   },
-                  required: ['summary', 'durability', 'feel', 'confidence', 'detailed_evidence']
+                  required: ['summary', 'durability', 'feel', 'why', 'data_quality', 'confidence', 'detailed_evidence']
                 },
                 fit_analysis: {
                   type: 'object',
@@ -128,21 +162,25 @@ Analyze this product and provide your recommendations.`;
                     summary: { type: 'string', description: 'How the garment fits and drapes' },
                     persona_match: { type: 'string', description: 'How well it matches user\'s preferred fit and body type' },
                     comfort: { type: 'string', description: 'Comfort and movement feedback' },
+                    why: { type: 'string', description: 'Brief explanation of the fit analysis' },
+                    data_quality: { type: 'string', enum: ['solid', 'sparse'], description: 'solid = 5+ consistent reviews about fit, sparse = fewer or conflicting data' },
                     confidence: { type: 'string', enum: ['low', 'medium', 'high'] },
-                    detailed_evidence: { type: 'array', items: { type: 'string' }, description: 'Array of factual bullet points about fit from reviews and specs' }
+                    detailed_evidence: { type: 'array', items: { type: 'string' }, description: 'ONLY fit evidence: drape, silhouette, comfort, body type comments. NO sizing label recommendations.' }
                   },
-                  required: ['summary', 'persona_match', 'comfort', 'confidence', 'detailed_evidence']
+                  required: ['summary', 'persona_match', 'comfort', 'why', 'data_quality', 'confidence', 'detailed_evidence']
                 },
                 authenticity: {
                   type: 'object',
                   properties: {
-                    summary: { type: 'string', description: 'Quality consistency and authenticity signals' },
-                    concerns: { type: 'array', items: { type: 'string' }, description: 'List of quality concerns if any' },
-                    positive_signals: { type: 'array', items: { type: 'string' }, description: 'Positive quality indicators' },
+                    summary: { type: 'string', description: 'Product genuineness and listing accuracy assessment' },
+                    concerns: { type: 'array', items: { type: 'string' }, description: 'List of authenticity concerns if any' },
+                    positive_signals: { type: 'array', items: { type: 'string' }, description: 'Positive authenticity indicators' },
+                    why: { type: 'string', description: 'Brief explanation of the authenticity assessment' },
+                    data_quality: { type: 'string', enum: ['solid', 'sparse'], description: 'solid = 5+ consistent reviews about authenticity, sparse = fewer or conflicting data' },
                     confidence: { type: 'string', enum: ['low', 'medium', 'high'] },
-                    detailed_evidence: { type: 'array', items: { type: 'string' }, description: 'Array of factual bullet points about authenticity and quality from reviews' }
+                    detailed_evidence: { type: 'array', items: { type: 'string' }, description: 'ONLY authenticity evidence: matches listing, brand genuine, packaging authentic. NO material quality comments.' }
                   },
-                  required: ['summary', 'concerns', 'positive_signals', 'confidence', 'detailed_evidence']
+                  required: ['summary', 'concerns', 'positive_signals', 'why', 'data_quality', 'confidence', 'detailed_evidence']
                 },
                 final_recommendation: {
                   type: 'object',
@@ -152,11 +190,9 @@ Analyze this product and provide your recommendations.`;
                       enum: ['purchase', 'caution', 'do_not_purchase'],
                       description: 'Final purchase recommendation' 
                     },
-                    reasoning: { type: 'string', description: '1-2 concise sentences explaining the decision' },
-                    confidence: { type: 'string', enum: ['low', 'medium', 'high'] },
                     key_points: { type: 'array', items: { type: 'string' }, description: 'Maximum 3-4 high-signal bullet points supporting the decision' }
                   },
-                  required: ['decision', 'reasoning', 'confidence', 'key_points']
+                  required: ['decision', 'key_points']
                 }
               },
               required: ['size_analysis', 'material_quality', 'fit_analysis', 'authenticity', 'final_recommendation']
@@ -207,7 +243,8 @@ Analyze this product and provide your recommendations.`;
     const analysis = JSON.parse(toolCall.function.arguments);
     console.log('Analysis extracted:', {
       decision: analysis.final_recommendation.decision,
-      confidence: analysis.final_recommendation.confidence
+      sizeDataQuality: analysis.size_analysis.data_quality,
+      fitDataQuality: analysis.fit_analysis.data_quality
     });
 
     // Store analysis in database
