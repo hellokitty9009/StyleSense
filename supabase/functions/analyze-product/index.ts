@@ -50,33 +50,30 @@ Based only on the product details provided (reviews, FAQs, specs), generate a st
 
 📏 CRITICAL: SIZE vs FIT Evidence Separation
 
-⚠️ SIZE ANALYSIS - Include evidence about:
-- Sizing labels (S/M/L/XL, numeric sizes like 32, 34, 42, 44, etc.)
-- "Runs small", "runs large", "true to size" explicit mentions
-- Size chart accuracy comments
-- "Size up", "size down", "order a size bigger/smaller" recommendations
-- Comparisons to other brands' sizing (e.g., "smaller than Roadster sizing")
-- Numeric size feedback (e.g., "size 44 was too small")
-- Comments that mention BOTH size and fit together (e.g., "size M fit perfectly") - these ARE relevant to SIZE
-
-🚫 SIZE ANALYSIS - Exclude FIT-ONLY comments with NO sizing context:
-- Comments ONLY about comfort, drape, silhouette with no size mentioned
-- Comments ONLY about how it looks/feels with no size reference
-- Body type mentions without size information
-
-⚠️ FIT ANALYSIS - ONLY these types of evidence are allowed:
-- How the garment drapes, hangs, or sits on the body
-- Silhouette descriptions (slim, relaxed, boxy, tailored)
-- Comfort during wear or movement
-- Body type compatibility
-- Length, coverage, and proportion feedback
-- "Fit is spot-on", "fits well", "comfortable fit"
-
-🚫 FIT ANALYSIS - NEVER include these (they belong in SIZE):
-- Size labels or numbers (S/M/L, 32, 44, etc.)
-- "Size up", "size down" recommendations
-- "Runs small/large/true to size"
+⚠️ SIZE ANALYSIS - Include evidence that contains ANY of these:
+- Size labels: S, M, L, XL, XXL, or numeric sizes (32, 34, 42, 44, etc.)
+- The word "size" or "sizing"
+- "Runs small", "runs large", "true to size"
+- "Size up", "size down", "order bigger/smaller"
 - Size chart references
+
+✅ CORRECT SIZE evidence examples:
+- "Size M fit perfectly" ✓ (contains "Size M")
+- "I ordered size 44 and it was too small" ✓ (contains size number)
+- "Runs true to size" ✓ (sizing feedback)
+- "Had to size up from my usual" ✓ (sizing recommendation)
+
+❌ WRONG - These should NOT be in SIZE (no size reference):
+- "The fit was spot-on" ✗ (no size mentioned, fit-only)
+- "Comfortable and flattering" ✗ (no size mentioned)
+- "Fits well on my body type" ✗ (no size mentioned, fit-only)
+- "Perfect drape and silhouette" ✗ (no size mentioned)
+
+⚠️ FIT ANALYSIS - Include evidence about how garment fits/feels:
+- Drape, silhouette, comfort
+- Body type compatibility
+- How it looks when worn
+- Length and coverage feedback
 
 🔐 CRITICAL: AUTHENTICITY Definition
 AUTHENTICITY - Include ONLY evidence about:
@@ -159,7 +156,7 @@ Analyze this product and provide your recommendations.`;
                     why: { type: 'string', description: 'Brief explanation of why this sizing conclusion was reached' },
                     data_quality: { type: 'string', enum: ['solid', 'sparse'], description: 'solid = 5+ consistent reviews WITH AGREEMENT. sparse = fewer reviews, conflicting opinions, or contradictory data' },
                     confidence: { type: 'string', enum: ['low', 'medium', 'high'], description: 'Confidence level based on available data' },
-                    detailed_evidence: { type: 'array', items: { type: 'string' }, description: 'Sizing evidence: size numbers, runs small/large, size up/down. Can include comments mentioning both size AND fit. Exclude fit-ONLY comments with no size context.' }
+                    detailed_evidence: { type: 'array', items: { type: 'string' }, description: 'MUST contain a size reference (S/M/L/XL, numbers like 32/44, "size", "sizing", "runs small/large"). Example: "Size M fit perfectly" is valid. "The fit was spot-on" is NOT valid (no size reference).' }
                   },
                   required: ['summary', 'runs', 'why', 'data_quality', 'confidence', 'detailed_evidence']
                 },
@@ -261,10 +258,35 @@ Analyze this product and provide your recommendations.`;
     }
 
     const analysis = JSON.parse(toolCall.function.arguments);
+    
+    // Post-processing: Filter evidence to ensure proper SIZE vs FIT separation
+    const sizeKeywords = /\b(size|sizing|sized|s|m|l|xl|xxl|xs|small|medium|large|x-large|extra.?large|true.?to.?size|runs?\s+(small|large|big)|size\s*(up|down)|order.*bigger|order.*smaller|\d{2,})\b/i;
+    
+    // Filter SIZE evidence - keep only items with size-related keywords
+    if (analysis.size_analysis?.detailed_evidence) {
+      const originalSizeEvidence = analysis.size_analysis.detailed_evidence;
+      analysis.size_analysis.detailed_evidence = originalSizeEvidence.filter((item: string) => {
+        const hasSize = sizeKeywords.test(item);
+        if (!hasSize) {
+          console.log('Filtered out from SIZE (no size keyword):', item);
+        }
+        return hasSize;
+      });
+      
+      // If we filtered out items and now have very few, mark as sparse
+      if (originalSizeEvidence.length > analysis.size_analysis.detailed_evidence.length) {
+        console.log(`SIZE evidence filtered: ${originalSizeEvidence.length} -> ${analysis.size_analysis.detailed_evidence.length}`);
+        if (analysis.size_analysis.detailed_evidence.length < 3) {
+          analysis.size_analysis.data_quality = 'sparse';
+        }
+      }
+    }
+    
     console.log('Analysis extracted:', {
       decision: analysis.final_recommendation.decision,
       sizeDataQuality: analysis.size_analysis.data_quality,
-      fitDataQuality: analysis.fit_analysis.data_quality
+      fitDataQuality: analysis.fit_analysis.data_quality,
+      sizeEvidenceCount: analysis.size_analysis.detailed_evidence?.length
     });
 
     // Store analysis in database
