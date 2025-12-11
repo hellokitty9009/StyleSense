@@ -3,12 +3,10 @@ import { useParams, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { ProfileMenu } from "@/components/auth/ProfileMenu";
 import { ArrowLeft, CheckCircle2, AlertCircle, XCircle, Ruler, Shirt, Package, Shield, ExternalLink } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { FlashCard } from "@/components/analysis/FlashCard";
-import { ConfidenceBadge } from "@/components/analysis/ConfidenceBadge";
 
 interface Analysis {
   id: string;
@@ -20,7 +18,9 @@ interface Analysis {
   size_analysis: {
     summary: string;
     runs: 'true_to_size' | 'small' | 'large';
-    guidance: string;
+    why?: string;
+    guidance?: string; // backward compat
+    data_quality?: 'solid' | 'sparse';
     confidence: 'low' | 'medium' | 'high';
     detailed_evidence?: string[];
   };
@@ -28,6 +28,8 @@ interface Analysis {
     summary: string;
     durability: string;
     feel: string;
+    why?: string;
+    data_quality?: 'solid' | 'sparse';
     confidence: 'low' | 'medium' | 'high';
     detailed_evidence?: string[];
   };
@@ -35,6 +37,8 @@ interface Analysis {
     summary: string;
     persona_match: string;
     comfort: string;
+    why?: string;
+    data_quality?: 'solid' | 'sparse';
     confidence: 'low' | 'medium' | 'high';
     detailed_evidence?: string[];
   };
@@ -42,13 +46,15 @@ interface Analysis {
     summary: string;
     concerns: string[];
     positive_signals: string[];
+    why?: string;
+    data_quality?: 'solid' | 'sparse';
     confidence: 'low' | 'medium' | 'high';
     detailed_evidence?: string[];
   };
   final_recommendation: {
     decision: 'purchase' | 'caution' | 'do_not_purchase';
-    reasoning: string;
-    confidence: 'low' | 'medium' | 'high';
+    reasoning?: string; // backward compat
+    confidence?: 'low' | 'medium' | 'high'; // backward compat
     key_points: string[];
   };
   created_at: string;
@@ -130,9 +136,9 @@ const AnalysisResult = () => {
 
   const getDecisionIcon = () => {
     switch (analysis.final_recommendation.decision) {
-      case 'purchase': return <CheckCircle2 className="w-6 h-6 text-green-600" />;
-      case 'caution': return <AlertCircle className="w-6 h-6 text-yellow-600" />;
-      case 'do_not_purchase': return <XCircle className="w-6 h-6 text-red-600" />;
+      case 'purchase': return <CheckCircle2 className="w-8 h-8 text-green-600" />;
+      case 'caution': return <AlertCircle className="w-8 h-8 text-yellow-600" />;
+      case 'do_not_purchase': return <XCircle className="w-8 h-8 text-red-600" />;
     }
   };
 
@@ -152,14 +158,6 @@ const AnalysisResult = () => {
     }
   };
 
-  const getSizeBadgeColor = () => {
-    switch (analysis.size_analysis.runs) {
-      case 'true_to_size': return 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200';
-      case 'small': return 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200';
-      case 'large': return 'bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200';
-    }
-  };
-
   const getSizeText = () => {
     switch (analysis.size_analysis.runs) {
       case 'true_to_size': return 'True to Size';
@@ -168,6 +166,11 @@ const AnalysisResult = () => {
     }
   };
 
+  // Helper to get "why" with backward compatibility
+  const getSizeWhy = () => analysis.size_analysis.why || analysis.size_analysis.guidance || analysis.size_analysis.summary;
+  const getMaterialWhy = () => analysis.material_quality.why || analysis.material_quality.summary;
+  const getFitWhy = () => analysis.fit_analysis.why || analysis.fit_analysis.summary;
+  const getAuthenticityWhy = () => analysis.authenticity.why || analysis.authenticity.summary;
 
   return (
     <div className="min-h-screen bg-background px-4 py-8">
@@ -212,16 +215,12 @@ const AnalysisResult = () => {
           </div>
         </Card>
 
-        {/* Final Recommendation - Prominent */}
+        {/* Final Recommendation - Simplified */}
         <Card className={`p-8 mb-8 ${getDecisionColor()}`}>
           <div className="flex items-start gap-4">
             {getDecisionIcon()}
             <div className="flex-1">
-              <div className="flex items-center gap-2 mb-3">
-                <h2 className="text-2xl font-bold">{getDecisionText()}</h2>
-                <ConfidenceBadge confidence={analysis.final_recommendation.confidence} />
-              </div>
-              <p className="text-base mb-4">{analysis.final_recommendation.reasoning}</p>
+              <h2 className="text-2xl font-bold mb-4">{getDecisionText()}</h2>
               <div className="space-y-2">
                 {analysis.final_recommendation.key_points.slice(0, 4).map((point, idx) => (
                   <div key={idx} className="flex items-start gap-2">
@@ -242,13 +241,16 @@ const AnalysisResult = () => {
             title="Size"
             summary={getSizeText()}
             confidence={analysis.size_analysis.confidence}
-            why={analysis.size_analysis.summary}
+            dataQuality={analysis.size_analysis.data_quality}
+            why={getSizeWhy()}
             detailedEvidence={analysis.size_analysis.detailed_evidence}
             additionalContent={
-              <div className="bg-muted p-4 rounded-lg">
-                <p className="font-medium text-sm mb-1">Sizing Guidance:</p>
-                <p className="text-sm">{analysis.size_analysis.guidance}</p>
-              </div>
+              analysis.size_analysis.guidance && (
+                <div className="bg-muted p-4 rounded-lg">
+                  <p className="font-medium text-sm mb-1">Sizing Guidance:</p>
+                  <p className="text-sm">{analysis.size_analysis.guidance}</p>
+                </div>
+              )
             }
           />
 
@@ -258,7 +260,8 @@ const AnalysisResult = () => {
             title="Material"
             summary={analysis.material_quality.summary.split('.')[0]}
             confidence={analysis.material_quality.confidence}
-            why={analysis.material_quality.summary}
+            dataQuality={analysis.material_quality.data_quality}
+            why={getMaterialWhy()}
             detailedEvidence={analysis.material_quality.detailed_evidence}
             additionalContent={
               <div className="grid gap-3">
@@ -280,7 +283,8 @@ const AnalysisResult = () => {
             title="Fit"
             summary={analysis.fit_analysis.summary.split('.')[0]}
             confidence={analysis.fit_analysis.confidence}
-            why={analysis.fit_analysis.summary}
+            dataQuality={analysis.fit_analysis.data_quality}
+            why={getFitWhy()}
             detailedEvidence={analysis.fit_analysis.detailed_evidence}
             additionalContent={
               <div className="space-y-3">
@@ -302,7 +306,8 @@ const AnalysisResult = () => {
             title="Authenticity"
             summary={analysis.authenticity.summary.split('.')[0]}
             confidence={analysis.authenticity.confidence}
-            why={analysis.authenticity.summary}
+            dataQuality={analysis.authenticity.data_quality}
+            why={getAuthenticityWhy()}
             detailedEvidence={analysis.authenticity.detailed_evidence}
             additionalContent={
               <>

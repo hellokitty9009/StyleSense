@@ -3,12 +3,14 @@ import { Card } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { ChevronDown } from "lucide-react";
 import { ConfidenceBadge } from "./ConfidenceBadge";
+import { DataQualityBadge } from "./DataQualityBadge";
 
 interface FlashCardProps {
   icon: ReactNode;
   title: string;
   summary: string;
   confidence: 'low' | 'medium' | 'high';
+  dataQuality?: 'solid' | 'sparse';
   why: string;
   detailedEvidence?: string[];
   additionalContent?: ReactNode;
@@ -19,6 +21,7 @@ export const FlashCard = ({
   title,
   summary,
   confidence,
+  dataQuality,
   why,
   detailedEvidence = [],
   additionalContent
@@ -33,7 +36,11 @@ export const FlashCard = ({
         <div className="flex-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2 mb-3">
             <h3 className="text-xl font-semibold">{title}</h3>
-            <ConfidenceBadge confidence={confidence} />
+            {dataQuality ? (
+              <DataQualityBadge quality={dataQuality} />
+            ) : (
+              <ConfidenceBadge confidence={confidence} />
+            )}
           </div>
           
           <div className="space-y-3">
