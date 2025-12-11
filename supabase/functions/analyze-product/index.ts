@@ -48,22 +48,21 @@ Based only on the product details provided (reviews, FAQs, specs), generate a st
 - Keep writing concise, factual, and neutral. Avoid marketing or sales-like phrasing.
 - Tailor the final recommendation logically to the persona's body type and fit preference.
 
-📏 CRITICAL: SIZE vs FIT Evidence Separation - STRICT ENFORCEMENT
+📏 CRITICAL: SIZE vs FIT Evidence Separation
 
-⚠️ SIZE ANALYSIS - ONLY these types of evidence are allowed:
+⚠️ SIZE ANALYSIS - Include evidence about:
 - Sizing labels (S/M/L/XL, numeric sizes like 32, 34, 42, 44, etc.)
 - "Runs small", "runs large", "true to size" explicit mentions
 - Size chart accuracy comments
 - "Size up", "size down", "order a size bigger/smaller" recommendations
 - Comparisons to other brands' sizing (e.g., "smaller than Roadster sizing")
 - Numeric size feedback (e.g., "size 44 was too small")
+- Comments that mention BOTH size and fit together (e.g., "size M fit perfectly") - these ARE relevant to SIZE
 
-🚫 SIZE ANALYSIS - NEVER include these (they belong in FIT):
-- The word "fit" or "fitting" in any context
-- "Spot-on fit", "perfect fit", "fit was good"
-- Comfort, drape, silhouette, loose, tight, boxy, slim
-- How it looks or feels when worn
-- Body type mentions
+🚫 SIZE ANALYSIS - Exclude FIT-ONLY comments with NO sizing context:
+- Comments ONLY about comfort, drape, silhouette with no size mentioned
+- Comments ONLY about how it looks/feels with no size reference
+- Body type mentions without size information
 
 ⚠️ FIT ANALYSIS - ONLY these types of evidence are allowed:
 - How the garment drapes, hangs, or sits on the body
@@ -160,7 +159,7 @@ Analyze this product and provide your recommendations.`;
                     why: { type: 'string', description: 'Brief explanation of why this sizing conclusion was reached' },
                     data_quality: { type: 'string', enum: ['solid', 'sparse'], description: 'solid = 5+ consistent reviews WITH AGREEMENT. sparse = fewer reviews, conflicting opinions, or contradictory data' },
                     confidence: { type: 'string', enum: ['low', 'medium', 'high'], description: 'Confidence level based on available data' },
-                    detailed_evidence: { type: 'array', items: { type: 'string' }, description: 'STRICTLY sizing evidence ONLY: size numbers, runs small/large, size up/down. NEVER include the word "fit" or comfort/drape comments.' }
+                    detailed_evidence: { type: 'array', items: { type: 'string' }, description: 'Sizing evidence: size numbers, runs small/large, size up/down. Can include comments mentioning both size AND fit. Exclude fit-ONLY comments with no size context.' }
                   },
                   required: ['summary', 'runs', 'why', 'data_quality', 'confidence', 'detailed_evidence']
                 },
