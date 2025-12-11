@@ -282,8 +282,9 @@ Analyze this product and provide your recommendations.`;
       }
     }
     
-    // Post-processing: Filter AUTHENTICITY evidence - STRICT keywords only
-    const authenticityKeywords = /\b(authentic|genuine|fake|counterfeit|original|real|legit|legitimate|as\s*(shown|pictured|described|expected)|exactly\s*(like|as)|matches?\s*(the\s*)?(photo|picture|image|listing|description)|looks?\s*(like|exactly)|same\s*as\s*(photo|picture|shown)|different\s*from\s*(photo|picture)|not\s*(as\s*)?(shown|pictured|described)|color\s*(match|same|different|accurate)|product\s*(received|looks?)\s*(exactly|same|different)|true\s*to\s*(photo|picture|listing)|packaging|tags?|labels?|brand\s*(tag|label)|seller|shipped)\b/i;
+    // Post-processing: Filter AUTHENTICITY evidence - broader but relevant keywords
+    // Matches: photo/picture references, as shown/described, color accuracy, packaging, delivery, online vs reality
+    const authenticityKeywords = /\b(authentic|genuine|fake|counterfeit|original|legit|legitimate|exactly|as\s+shown|as\s+pictured|as\s+described|as\s+expected|in\s+the\s+(picture|photo|image)|in\s+(picture|photo|image)s?|photo|picture|image|shown|described|pictured|online|in\s+person|color.{0,20}(same|match|accurate|vibrant|rich|fade|exact)|looks?\s+(great|exactly|same|like)|matches?|same\s+as|different\s+from|not\s+as|packaging|packed|delivery|delivered|shipped|wrinkle|damage|neatly|brand\s*(tag|label)|tags?|labels?|seller|wardrobe\s+upgrade|quality.{0,10}(feel|felt|instant)|pulled\s+it\s+out)\b/i;
     
     if (analysis.authenticity?.detailed_evidence) {
       const originalAuthEvidence = analysis.authenticity.detailed_evidence;
