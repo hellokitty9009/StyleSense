@@ -282,11 +282,35 @@ Analyze this product and provide your recommendations.`;
       }
     }
     
+    // Post-processing: Filter AUTHENTICITY evidence - STRICT keywords only
+    const authenticityKeywords = /\b(authentic|genuine|fake|counterfeit|original|real|legit|legitimate|as\s*(shown|pictured|described|expected)|exactly\s*(like|as)|matches?\s*(the\s*)?(photo|picture|image|listing|description)|looks?\s*(like|exactly)|same\s*as\s*(photo|picture|shown)|different\s*from\s*(photo|picture)|not\s*(as\s*)?(shown|pictured|described)|color\s*(match|same|different|accurate)|product\s*(received|looks?)\s*(exactly|same|different)|true\s*to\s*(photo|picture|listing)|packaging|tags?|labels?|brand\s*(tag|label)|seller|shipped)\b/i;
+    
+    if (analysis.authenticity?.detailed_evidence) {
+      const originalAuthEvidence = analysis.authenticity.detailed_evidence;
+      analysis.authenticity.detailed_evidence = originalAuthEvidence.filter((item: string) => {
+        const hasAuthKeyword = authenticityKeywords.test(item);
+        if (!hasAuthKeyword) {
+          console.log('Filtered out from AUTHENTICITY (no authenticity keyword):', item);
+        }
+        return hasAuthKeyword;
+      });
+      
+      // If we filtered out items and now have very few, mark as sparse
+      if (originalAuthEvidence.length > analysis.authenticity.detailed_evidence.length) {
+        console.log(`AUTHENTICITY evidence filtered: ${originalAuthEvidence.length} -> ${analysis.authenticity.detailed_evidence.length}`);
+        if (analysis.authenticity.detailed_evidence.length < 3) {
+          analysis.authenticity.data_quality = 'sparse';
+        }
+      }
+    }
+    
     console.log('Analysis extracted:', {
       decision: analysis.final_recommendation.decision,
       sizeDataQuality: analysis.size_analysis.data_quality,
       fitDataQuality: analysis.fit_analysis.data_quality,
-      sizeEvidenceCount: analysis.size_analysis.detailed_evidence?.length
+      authenticityDataQuality: analysis.authenticity.data_quality,
+      sizeEvidenceCount: analysis.size_analysis.detailed_evidence?.length,
+      authenticityEvidenceCount: analysis.authenticity.detailed_evidence?.length
     });
 
     // Store analysis in database
