@@ -48,22 +48,36 @@ Based only on the product details provided (reviews, FAQs, specs), generate a st
 - Keep writing concise, factual, and neutral. Avoid marketing or sales-like phrasing.
 - Tailor the final recommendation logically to the persona's body type and fit preference.
 
-📏 CRITICAL: SIZE vs FIT Evidence Separation
-SIZE ANALYSIS - Include ONLY evidence about:
-- Sizing labels (S/M/L/XL, numeric sizes like 32, 34, etc.)
-- "Runs small", "runs large", "true to size" mentions
-- Size chart accuracy comments
-- Recommendations to size up or size down
-- Comparisons to other brands' sizing
-DO NOT include fit, drape, comfort, or silhouette comments in size analysis.
+📏 CRITICAL: SIZE vs FIT Evidence Separation - STRICT ENFORCEMENT
 
-FIT ANALYSIS - Include ONLY evidence about:
-- How the garment drapes on the body (loose, tight, boxy, slim)
-- Silhouette and shape when worn
+⚠️ SIZE ANALYSIS - ONLY these types of evidence are allowed:
+- Sizing labels (S/M/L/XL, numeric sizes like 32, 34, 42, 44, etc.)
+- "Runs small", "runs large", "true to size" explicit mentions
+- Size chart accuracy comments
+- "Size up", "size down", "order a size bigger/smaller" recommendations
+- Comparisons to other brands' sizing (e.g., "smaller than Roadster sizing")
+- Numeric size feedback (e.g., "size 44 was too small")
+
+🚫 SIZE ANALYSIS - NEVER include these (they belong in FIT):
+- The word "fit" or "fitting" in any context
+- "Spot-on fit", "perfect fit", "fit was good"
+- Comfort, drape, silhouette, loose, tight, boxy, slim
+- How it looks or feels when worn
+- Body type mentions
+
+⚠️ FIT ANALYSIS - ONLY these types of evidence are allowed:
+- How the garment drapes, hangs, or sits on the body
+- Silhouette descriptions (slim, relaxed, boxy, tailored)
 - Comfort during wear or movement
-- Body type compatibility and how it looks on different body types
+- Body type compatibility
 - Length, coverage, and proportion feedback
-DO NOT include sizing label recommendations in fit analysis.
+- "Fit is spot-on", "fits well", "comfortable fit"
+
+🚫 FIT ANALYSIS - NEVER include these (they belong in SIZE):
+- Size labels or numbers (S/M/L, 32, 44, etc.)
+- "Size up", "size down" recommendations
+- "Runs small/large/true to size"
+- Size chart references
 
 🔐 CRITICAL: AUTHENTICITY Definition
 AUTHENTICITY - Include ONLY evidence about:
@@ -74,10 +88,17 @@ AUTHENTICITY - Include ONLY evidence about:
 - Seller reliability signals
 DO NOT include material quality, fabric feel, or durability in authenticity - those belong in Material Quality.
 
-📊 DATA QUALITY Classification
+📊 DATA QUALITY Classification - STRICT RULES
 For each section, assess data quality:
-- "solid": 5+ consistent review mentions OR clear consensus from multiple sources
-- "sparse": Fewer than 5 mentions, conflicting data, or mostly inferred from limited information`;
+- "solid": 5+ CONSISTENT review mentions with AGREEMENT (no significant contradictions)
+- "sparse": Use this if ANY of these are true:
+  * Fewer than 5 mentions
+  * Reviews contradict each other (e.g., some say "runs small" while others say "runs large")
+  * Conflicting opinions on the same aspect
+  * Data is mostly inferred rather than explicitly stated
+  * Mixed signals that don't show clear consensus
+
+When in doubt, default to "sparse". Only use "solid" when there is clear, consistent agreement.`;
 
     const userPrompt = `User Profile:
 - Gender: ${userProfile.gender}
@@ -137,9 +158,9 @@ Analyze this product and provide your recommendations.`;
                     summary: { type: 'string', description: 'Summary of sizing feedback from reviews' },
                     runs: { type: 'string', enum: ['true_to_size', 'small', 'large'], description: 'Whether product runs true to size, small, or large' },
                     why: { type: 'string', description: 'Brief explanation of why this sizing conclusion was reached' },
-                    data_quality: { type: 'string', enum: ['solid', 'sparse'], description: 'solid = 5+ consistent reviews about sizing, sparse = fewer or conflicting data' },
+                    data_quality: { type: 'string', enum: ['solid', 'sparse'], description: 'solid = 5+ consistent reviews WITH AGREEMENT. sparse = fewer reviews, conflicting opinions, or contradictory data' },
                     confidence: { type: 'string', enum: ['low', 'medium', 'high'], description: 'Confidence level based on available data' },
-                    detailed_evidence: { type: 'array', items: { type: 'string' }, description: 'ONLY sizing evidence: size labels, runs small/large, size up/down recommendations. NO fit/comfort/drape comments.' }
+                    detailed_evidence: { type: 'array', items: { type: 'string' }, description: 'STRICTLY sizing evidence ONLY: size numbers, runs small/large, size up/down. NEVER include the word "fit" or comfort/drape comments.' }
                   },
                   required: ['summary', 'runs', 'why', 'data_quality', 'confidence', 'detailed_evidence']
                 },
@@ -150,7 +171,7 @@ Analyze this product and provide your recommendations.`;
                     durability: { type: 'string', description: 'Durability and wash feedback' },
                     feel: { type: 'string', description: 'Feel, comfort, and breathability' },
                     why: { type: 'string', description: 'Brief explanation of the material quality assessment' },
-                    data_quality: { type: 'string', enum: ['solid', 'sparse'], description: 'solid = 5+ consistent reviews about material, sparse = fewer or conflicting data' },
+                    data_quality: { type: 'string', enum: ['solid', 'sparse'], description: 'solid = 5+ consistent reviews WITH AGREEMENT. sparse = fewer reviews, conflicting opinions, or contradictory data' },
                     confidence: { type: 'string', enum: ['low', 'medium', 'high'] },
                     detailed_evidence: { type: 'array', items: { type: 'string' }, description: 'Evidence about material quality, fabric feel, durability, washing experience from reviews' }
                   },
@@ -163,9 +184,9 @@ Analyze this product and provide your recommendations.`;
                     persona_match: { type: 'string', description: 'How well it matches user\'s preferred fit and body type' },
                     comfort: { type: 'string', description: 'Comfort and movement feedback' },
                     why: { type: 'string', description: 'Brief explanation of the fit analysis' },
-                    data_quality: { type: 'string', enum: ['solid', 'sparse'], description: 'solid = 5+ consistent reviews about fit, sparse = fewer or conflicting data' },
+                    data_quality: { type: 'string', enum: ['solid', 'sparse'], description: 'solid = 5+ consistent reviews WITH AGREEMENT. sparse = fewer reviews, conflicting opinions, or contradictory data' },
                     confidence: { type: 'string', enum: ['low', 'medium', 'high'] },
-                    detailed_evidence: { type: 'array', items: { type: 'string' }, description: 'ONLY fit evidence: drape, silhouette, comfort, body type comments. NO sizing label recommendations.' }
+                    detailed_evidence: { type: 'array', items: { type: 'string' }, description: 'STRICTLY fit evidence ONLY: drape, silhouette, comfort, body type. NEVER include size numbers or size up/down recommendations.' }
                   },
                   required: ['summary', 'persona_match', 'comfort', 'why', 'data_quality', 'confidence', 'detailed_evidence']
                 },
@@ -176,7 +197,7 @@ Analyze this product and provide your recommendations.`;
                     concerns: { type: 'array', items: { type: 'string' }, description: 'List of authenticity concerns if any' },
                     positive_signals: { type: 'array', items: { type: 'string' }, description: 'Positive authenticity indicators' },
                     why: { type: 'string', description: 'Brief explanation of the authenticity assessment' },
-                    data_quality: { type: 'string', enum: ['solid', 'sparse'], description: 'solid = 5+ consistent reviews about authenticity, sparse = fewer or conflicting data' },
+                    data_quality: { type: 'string', enum: ['solid', 'sparse'], description: 'solid = 5+ consistent reviews WITH AGREEMENT. sparse = fewer reviews, conflicting opinions, or contradictory data' },
                     confidence: { type: 'string', enum: ['low', 'medium', 'high'] },
                     detailed_evidence: { type: 'array', items: { type: 'string' }, description: 'ONLY authenticity evidence: matches listing, brand genuine, packaging authentic. NO material quality comments.' }
                   },

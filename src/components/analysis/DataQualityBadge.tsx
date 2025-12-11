@@ -18,7 +18,7 @@ export const DataQualityBadge = ({ quality }: DataQualityBadgeProps) => {
   return (
     <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-800">
       <Info className="w-3 h-3 mr-1" />
-      Sparse Data
+      Sparse/Inconclusive
     </Badge>
   );
 };
