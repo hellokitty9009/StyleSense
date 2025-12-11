@@ -290,18 +290,42 @@ Analyze this product and provide your recommendations.`;
       analysis.authenticity.detailed_evidence = originalAuthEvidence.filter((item: string) => {
         const hasAuthKeyword = authenticityKeywords.test(item);
         if (!hasAuthKeyword) {
-          console.log('Filtered out from AUTHENTICITY (no authenticity keyword):', item);
+          console.log('Filtered out from AUTHENTICITY detailed_evidence:', item);
         }
         return hasAuthKeyword;
       });
-      
-      // If we filtered out items and now have very few, mark as sparse
-      if (originalAuthEvidence.length > analysis.authenticity.detailed_evidence.length) {
-        console.log(`AUTHENTICITY evidence filtered: ${originalAuthEvidence.length} -> ${analysis.authenticity.detailed_evidence.length}`);
-        if (analysis.authenticity.detailed_evidence.length < 3) {
-          analysis.authenticity.data_quality = 'sparse';
+    }
+    
+    // Filter positive_signals - only keep authenticity-related signals
+    if (analysis.authenticity?.positive_signals) {
+      const originalPositive = analysis.authenticity.positive_signals;
+      analysis.authenticity.positive_signals = originalPositive.filter((item: string) => {
+        const hasAuthKeyword = authenticityKeywords.test(item);
+        if (!hasAuthKeyword) {
+          console.log('Filtered out from AUTHENTICITY positive_signals:', item);
         }
-      }
+        return hasAuthKeyword;
+      });
+    }
+    
+    // Filter concerns - only keep authenticity-related concerns
+    if (analysis.authenticity?.concerns) {
+      const originalConcerns = analysis.authenticity.concerns;
+      analysis.authenticity.concerns = originalConcerns.filter((item: string) => {
+        const hasAuthKeyword = authenticityKeywords.test(item);
+        if (!hasAuthKeyword) {
+          console.log('Filtered out from AUTHENTICITY concerns:', item);
+        }
+        return hasAuthKeyword;
+      });
+    }
+    
+    // Count total authenticity evidence after filtering
+    const totalAuthEvidence = (analysis.authenticity?.detailed_evidence?.length || 0) + 
+                              (analysis.authenticity?.positive_signals?.length || 0) + 
+                              (analysis.authenticity?.concerns?.length || 0);
+    if (totalAuthEvidence < 3) {
+      analysis.authenticity.data_quality = 'sparse';
     }
     
     console.log('Analysis extracted:', {
