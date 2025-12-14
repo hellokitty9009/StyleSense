@@ -102,6 +102,35 @@ export const useExtensionAuth = () => {
     };
 
     initAuth();
+
+    // Listen for chrome.storage changes (for cross-context sync)
+    if (isExtension) {
+      const handleStorageChange = (changes: { [key: string]: chrome.storage.StorageChange }) => {
+        if (changes.authSession) {
+          if (changes.authSession.newValue) {
+            const session = changes.authSession.newValue as Session;
+            setState({
+              user: session.user,
+              session,
+              loading: false,
+              isLoggedIn: true,
+            });
+          } else {
+            setState({
+              user: null,
+              session: null,
+              loading: false,
+              isLoggedIn: false,
+            });
+          }
+        }
+      };
+      chrome.storage.onChanged.addListener(handleStorageChange);
+      
+      return () => {
+        chrome.storage.onChanged.removeListener(handleStorageChange);
+      };
+    }
   }, [syncSessionToExtension, getSessionFromExtension]);
 
   const signOut = useCallback(async () => {

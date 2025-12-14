@@ -9,6 +9,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 
+// Check if we're in extension context
+const isExtension = typeof chrome !== 'undefined' && chrome?.storage?.local;
+
 const signupSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters").max(50),
   password: z.string().min(6, "Password must be at least 6 characters"),
@@ -35,7 +38,7 @@ export const SignupForm = () => {
       // Convert name to email format (e.g., "john" -> "john@stylesense.local")
       const email = `${data.name.toLowerCase().replace(/\s+/g, '')}@stylesense.local`;
 
-      const { error } = await supabase.auth.signUp({
+      const { data: signUpData, error } = await supabase.auth.signUp({
         email,
         password: data.password,
         options: {
@@ -46,6 +49,11 @@ export const SignupForm = () => {
       });
 
       if (error) throw error;
+
+      // Sync session to extension storage if available
+      if (isExtension && signUpData.session) {
+        await chrome.storage.local.set({ authSession: signUpData.session });
+      }
 
       toast({
         title: "Account created!",

@@ -9,6 +9,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 
+// Check if we're in extension context
+const isExtension = typeof chrome !== 'undefined' && chrome?.storage?.local;
+
 const loginSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters"),
   password: z.string().min(6, "Password must be at least 6 characters"),
@@ -35,12 +38,17 @@ export const LoginForm = () => {
       // Convert name to email format (same as signup)
       const email = `${data.name.toLowerCase().replace(/\s+/g, '')}@stylesense.local`;
 
-      const { error } = await supabase.auth.signInWithPassword({
+      const { data: signInData, error } = await supabase.auth.signInWithPassword({
         email,
         password: data.password,
       });
 
       if (error) throw error;
+
+      // Sync session to extension storage if available
+      if (isExtension && signInData.session) {
+        await chrome.storage.local.set({ authSession: signInData.session });
+      }
 
       // Check if user has a complete profile
       const { data: { user } } = await supabase.auth.getUser();
