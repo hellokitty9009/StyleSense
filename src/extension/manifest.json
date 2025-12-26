@@ -3,11 +3,7 @@
   "name": "StyleSense Studio",
   "version": "1.0.0",
   "description": "AI-powered fashion analysis - check if clothes fit your style before you buy",
-  "permissions": [
-    "activeTab",
-    "storage",
-    "sidePanel"
-  ],
+  "permissions": ["activeTab", "storage", "sidePanel"],
   "host_permissions": [
     "https://*.myntra.com/*",
     "https://*.amazon.in/*",
@@ -29,7 +25,7 @@
     "128": "icons/icon128.png"
   },
   "background": {
-    "service_worker": "src/extension/background/background.ts",
+    "service_worker": "background/background.ts",
     "type": "module"
   },
   "content_scripts": [
@@ -41,7 +37,7 @@
         "https://*.ajio.com/*",
         "https://*.nykaa.com/*"
       ],
-      "js": ["src/extension/content/content.tsx"]
+      "js": ["content/content.tsx"]
     }
   ],
   "side_panel": {
