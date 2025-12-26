@@ -6,18 +6,31 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'ANALYZE_PRODUCT') {
     // Store the URL and open side panel
     chrome.storage.local.set({ pendingAnalysisUrl: message.url }, () => {
-      // Open side panel
+      // Helper to open side panel with proper error handling
+      const openSidePanel = (windowId: number) => {
+        chrome.sidePanel.open({ windowId }).then(() => {
+          sendResponse({ success: true });
+        }).catch((error) => {
+          console.error('Failed to open side panel:', error);
+          sendResponse({ success: false, error: error.message });
+        });
+      };
+
+      // Get window ID - either from sender tab (content script) or current window (popup)
       if (sender.tab?.windowId) {
-        chrome.sidePanel.open({ windowId: sender.tab.windowId });
+        openSidePanel(sender.tab.windowId);
       } else {
+        // Message from popup - get current window
         chrome.windows.getCurrent((window) => {
           if (window.id) {
-            chrome.sidePanel.open({ windowId: window.id });
+            openSidePanel(window.id);
+          } else {
+            sendResponse({ success: false, error: 'No window found' });
           }
         });
       }
     });
-    sendResponse({ success: true });
+    return true; // Keep channel open for async response
   }
 
   if (message.type === 'GET_AUTH_STATUS') {
