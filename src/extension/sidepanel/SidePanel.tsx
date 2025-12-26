@@ -330,7 +330,7 @@ const SidePanelContent = () => {
           Please sign in via the extension popup or web app.
         </p>
         <Button onClick={() => {
-          const webAppUrl = import.meta.env.VITE_SUPABASE_URL?.replace('/rest/v1', '').replace('supabase.co', 'lovable.app') || 'https://lovable.app';
+          const webAppUrl = 'https://lcyrekgdtrkavfsfaeew.lovable.app';
           if (typeof chrome !== 'undefined' && chrome?.tabs) {
             chrome.tabs.create({ url: webAppUrl });
           } else {
@@ -352,7 +352,7 @@ const SidePanelContent = () => {
           Please complete your style profile in the web app first.
         </p>
         <Button onClick={() => {
-          const webAppUrl = import.meta.env.VITE_SUPABASE_URL?.replace('/rest/v1', '').replace('supabase.co', 'lovable.app') || 'https://lovable.app';
+          const webAppUrl = 'https://lcyrekgdtrkavfsfaeew.lovable.app';
           if (typeof chrome !== 'undefined' && chrome?.tabs) {
             chrome.tabs.create({ url: webAppUrl });
           } else {
