@@ -37,7 +37,7 @@
         "https://*.ajio.com/*",
         "https://*.nykaa.com/*"
       ],
-      "js": ["content/content.tsx"]
+      "js": ["content/content.ts"]
     }
   ],
   "side_panel": {
