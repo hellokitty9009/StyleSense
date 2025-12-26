@@ -25,7 +25,7 @@
     "128": "icons/icon128.png"
   },
   "background": {
-    "service_worker": "background/background.js",
+    "service_worker": "background/background.ts",
     "type": "module"
   },
   "content_scripts": [
@@ -37,7 +37,7 @@
         "https://*.ajio.com/*",
         "https://*.nykaa.com/*"
       ],
-      "js": ["content/content.js"]
+      "js": ["content/content.tsx"]
     }
   ],
   "side_panel": {
