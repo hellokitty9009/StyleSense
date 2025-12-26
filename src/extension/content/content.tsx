@@ -3,7 +3,8 @@
 
 const SUPPORTED_SITES = {
   'myntra.com': {
-    productPagePattern: /\/[^/]+\/[^/]+\/buy$/,
+    // Match URLs with product ID (digits) in the path, with or without /buy
+    productPagePattern: /\/\d+(?:\/buy)?(?:\?|$)/,
     getProductUrl: () => window.location.href,
   },
   'amazon.in': {
@@ -37,12 +38,25 @@ const getCurrentSite = () => {
 const isProductPage = () => {
   const site = getCurrentSite();
   if (!site) return false;
-  return site.config.productPagePattern.test(window.location.pathname);
+  
+  // Test against full URL for query param support
+  const fullUrl = window.location.pathname + window.location.search;
+  const isProduct = site.config.productPagePattern.test(fullUrl);
+  
+  console.log('[StyleSense] Page check:', {
+    hostname: window.location.hostname,
+    pathname: window.location.pathname,
+    isProduct
+  });
+  
+  return isProduct;
 };
 
 const createFloatingButton = () => {
   // Check if button already exists
   if (document.getElementById('stylesense-analyze-btn')) return;
+
+  console.log('[StyleSense] Creating floating button');
 
   const button = document.createElement('button');
   button.id = 'stylesense-analyze-btn';
@@ -90,9 +104,15 @@ const createFloatingButton = () => {
     const site = getCurrentSite();
     if (site) {
       const productUrl = site.config.getProductUrl();
+      console.log('[StyleSense] Analyze button clicked, URL:', productUrl);
       
       // Show loading state
-      button.innerHTML = `<span>Opening...</span>`;
+      button.innerHTML = `
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="animate-spin">
+          <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
+        </svg>
+        <span>Opening...</span>
+      `;
       button.style.opacity = '0.7';
       button.style.pointerEvents = 'none';
       
@@ -100,22 +120,37 @@ const createFloatingButton = () => {
       chrome.runtime.sendMessage({
         type: 'ANALYZE_PRODUCT',
         url: productUrl,
-      }, () => {
+      }, (response) => {
+        // Check for errors
+        if (chrome.runtime.lastError) {
+          console.error('[StyleSense] Message error:', chrome.runtime.lastError.message);
+          resetButton();
+          return;
+        }
+        
+        console.log('[StyleSense] Message response:', response);
+        
+        if (!response?.success) {
+          console.error('[StyleSense] Failed to open side panel:', response?.error);
+        }
+        
         // Reset button after a short delay
-        setTimeout(() => {
-          button.innerHTML = `
-            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
-              <path d="M5 3v4"/><path d="M19 17v4"/><path d="M3 5h4"/><path d="M17 19h4"/>
-            </svg>
-            <span>Analyze Fit</span>
-          `;
-          button.style.opacity = '1';
-          button.style.pointerEvents = 'auto';
-        }, 1500);
+        setTimeout(resetButton, 1500);
       });
     }
   });
+
+  const resetButton = () => {
+    button.innerHTML = `
+      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
+        <path d="M5 3v4"/><path d="M19 17v4"/><path d="M3 5h4"/><path d="M17 19h4"/>
+      </svg>
+      <span>Analyze Fit</span>
+    `;
+    button.style.opacity = '1';
+    button.style.pointerEvents = 'auto';
+  };
 
   document.body.appendChild(button);
 };
@@ -127,21 +162,38 @@ const removeFloatingButton = () => {
   }
 };
 
-// Initial check
-if (isProductPage()) {
-  createFloatingButton();
+// Initial check with delay to ensure page is loaded
+const initializeButton = () => {
+  if (isProductPage()) {
+    createFloatingButton();
+  }
+};
+
+// Run after a short delay to ensure DOM is ready
+if (document.readyState === 'complete') {
+  initializeButton();
+} else {
+  window.addEventListener('load', initializeButton);
 }
+
+// Also try immediately in case page is already loaded
+setTimeout(initializeButton, 1000);
 
 // Watch for URL changes (SPA navigation)
 let lastUrl = window.location.href;
 const observer = new MutationObserver(() => {
   if (window.location.href !== lastUrl) {
     lastUrl = window.location.href;
-    if (isProductPage()) {
-      createFloatingButton();
-    } else {
-      removeFloatingButton();
-    }
+    console.log('[StyleSense] URL changed:', lastUrl);
+    
+    // Delay check to allow page content to update
+    setTimeout(() => {
+      if (isProductPage()) {
+        createFloatingButton();
+      } else {
+        removeFloatingButton();
+      }
+    }, 500);
   }
 });
 
@@ -149,6 +201,8 @@ observer.observe(document.body, { childList: true, subtree: true });
 
 // Listen for messages from popup/background
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  console.log('[StyleSense Content] Received message:', message.type);
+  
   if (message.type === 'GET_PRODUCT_URL') {
     const site = getCurrentSite();
     if (site && isProductPage()) {
@@ -159,3 +213,5 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
   return true;
 });
+
+console.log('[StyleSense] Content script loaded on:', window.location.hostname);
