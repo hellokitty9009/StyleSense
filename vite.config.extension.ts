@@ -5,7 +5,10 @@ import { crx } from "@crxjs/vite-plugin";
 import manifest from "./src/extension/manifest.json";
 
 export default defineConfig({
-  plugins: [react(), crx({ manifest })],
+  plugins: [
+    react(),
+    crx({ manifest }),
+  ],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
@@ -14,11 +17,5 @@ export default defineConfig({
   build: {
     outDir: "dist-extension",
     emptyOutDir: true,
-    rollupOptions: {
-      input: {
-        popup: path.resolve(__dirname, "src/extension/popup/index.html"),
-        sidepanel: path.resolve(__dirname, "src/extension/sidepanel/index.html"),
-      },
-    },
   },
 });
