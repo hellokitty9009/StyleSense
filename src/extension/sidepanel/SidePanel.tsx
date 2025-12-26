@@ -208,7 +208,7 @@ const SidePanelContent = () => {
         <p className="text-muted-foreground mb-4">
           Please sign in to analyze products.
         </p>
-        <Button onClick={() => chrome.tabs.create({ url: 'https://lcyrekgdtrkavfsfaeew.supabase.co' })}>
+        <Button onClick={() => chrome.tabs.create({ url: 'https://lcyrekgdtrkavfsfaeew.lovable.app' })}>
           Open StyleSense Web App
         </Button>
       </div>
