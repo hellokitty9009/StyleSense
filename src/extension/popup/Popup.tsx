@@ -110,7 +110,7 @@ const Popup = () => {
             <Button 
               variant="outline" 
               className="w-full"
-              onClick={() => chrome.tabs.create({ url: chrome.runtime.getURL('src/extension/sidepanel/index.html') })}
+              onClick={() => chrome.tabs.create({ url: chrome.runtime.getURL('sidepanel/index.html') })}
             >
               <ExternalLink className="h-4 w-4 mr-2" />
               Open Full App

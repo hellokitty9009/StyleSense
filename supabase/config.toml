@@ -1,7 +1,7 @@
 project_id = "lcyrekgdtrkavfsfaeew"
 
 [functions.scrape-product]
-verify_jwt = true
+verify_jwt = false
 
 [functions.analyze-product]
-verify_jwt = true
+verify_jwt = false

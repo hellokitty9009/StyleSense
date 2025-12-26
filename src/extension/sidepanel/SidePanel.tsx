@@ -35,6 +35,7 @@ const SidePanelContent = () => {
   const [userProfile, setUserProfile] = useState<any>(null);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   
   // Track pending URL that needs to be analyzed after auth completes
   const pendingUrlRef = useRef<string | null>(null);
@@ -131,6 +132,7 @@ const SidePanelContent = () => {
     console.log('[SidePanel] Starting analysis for:', url);
     setIsAnalyzing(true);
     setAnalysis(null);
+    setError(null);
     
     try {
       // Step 1: Scrape the product page
@@ -188,9 +190,11 @@ const SidePanelContent = () => {
       }
 
       toast.success('Analysis complete!');
-    } catch (error) {
-      console.error('[SidePanel] Analysis error:', error);
-      toast.error(error instanceof Error ? error.message : 'Analysis failed');
+    } catch (err) {
+      console.error('[SidePanel] Analysis error:', err);
+      const errorMessage = err instanceof Error ? err.message : 'Analysis failed';
+      setError(errorMessage);
+      toast.error(errorMessage);
     } finally {
       setIsAnalyzing(false);
       setStatus('');
@@ -298,6 +302,14 @@ const SidePanelContent = () => {
     setProductUrl(null);
     setAnalysis(null);
     setIsAnalyzing(false);
+    setError(null);
+  };
+
+  const handleRetry = () => {
+    if (productUrl) {
+      setError(null);
+      runAnalysis(productUrl);
+    }
   };
 
   if (loading) {
@@ -318,10 +330,11 @@ const SidePanelContent = () => {
           Please sign in via the extension popup or web app.
         </p>
         <Button onClick={() => {
+          const webAppUrl = import.meta.env.VITE_SUPABASE_URL?.replace('/rest/v1', '').replace('supabase.co', 'lovable.app') || 'https://lovable.app';
           if (typeof chrome !== 'undefined' && chrome?.tabs) {
-            chrome.tabs.create({ url: 'https://lcyrekgdtrkavfsfaeew.lovable.app' });
+            chrome.tabs.create({ url: webAppUrl });
           } else {
-            window.open('https://lcyrekgdtrkavfsfaeew.lovable.app', '_blank');
+            window.open(webAppUrl, '_blank');
           }
         }}>
           Open StyleSense Web App
@@ -339,10 +352,11 @@ const SidePanelContent = () => {
           Please complete your style profile in the web app first.
         </p>
         <Button onClick={() => {
+          const webAppUrl = import.meta.env.VITE_SUPABASE_URL?.replace('/rest/v1', '').replace('supabase.co', 'lovable.app') || 'https://lovable.app';
           if (typeof chrome !== 'undefined' && chrome?.tabs) {
-            chrome.tabs.create({ url: 'https://lcyrekgdtrkavfsfaeew.lovable.app' });
+            chrome.tabs.create({ url: webAppUrl });
           } else {
-            window.open('https://lcyrekgdtrkavfsfaeew.lovable.app', '_blank');
+            window.open(webAppUrl, '_blank');
           }
         }}>
           Complete Profile
@@ -372,6 +386,32 @@ const SidePanelContent = () => {
         <p className="text-xs text-muted-foreground break-all max-w-xs">
           {productUrl}
         </p>
+      </div>
+    );
+  }
+
+  // Error state with retry button
+  if (error && !isAnalyzing) {
+    return (
+      <div className="min-h-screen bg-background p-6 flex flex-col items-center justify-center text-center">
+        <XCircle className="h-12 w-12 text-destructive mb-4" />
+        <h1 className="text-xl font-bold text-foreground mb-2">Analysis Failed</h1>
+        <p className="text-muted-foreground text-sm mb-4 max-w-xs">
+          {error}
+        </p>
+        <div className="flex gap-2">
+          <Button onClick={handleRetry}>
+            Try Again
+          </Button>
+          <Button variant="outline" onClick={handleReset}>
+            Cancel
+          </Button>
+        </div>
+        {productUrl && (
+          <p className="text-xs text-muted-foreground break-all max-w-xs mt-4">
+            {productUrl}
+          </p>
+        )}
       </div>
     );
   }
