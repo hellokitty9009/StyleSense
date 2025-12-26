@@ -3,7 +3,7 @@
   "name": "StyleSense Studio",
   "version": "1.0.0",
   "description": "AI-powered fashion analysis - check if clothes fit your style before you buy",
-  "permissions": ["activeTab", "storage", "sidePanel"],
+  "permissions": ["activeTab", "storage", "sidePanel", "contextMenus", "tabs"],
   "host_permissions": [
     "https://*.myntra.com/*",
     "https://*.amazon.in/*",

@@ -54,6 +54,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === 'OPEN_SIDE_PANEL') {
+    chrome.windows.getCurrent((window) => {
+      if (window.id) {
+        chrome.sidePanel.open({ windowId: window.id }).then(() => {
+          sendResponse({ success: true });
+        }).catch((error) => {
+          console.error('Failed to open side panel:', error);
+          sendResponse({ success: false, error: error.message });
+        });
+      } else {
+        sendResponse({ success: false, error: 'No window found' });
+      }
+    });
+    return true;
+  }
+
   return true;
 });
 
