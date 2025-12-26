@@ -4,9 +4,7 @@ import path from "path";
 import { crx } from "@crxjs/vite-plugin";
 import manifest from "./src/extension/manifest.json";
 
-// https://vitejs.dev/config/
 export default defineConfig({
-  root: "src/extension",
   plugins: [react(), crx({ manifest })],
   resolve: {
     alias: {
@@ -14,9 +12,7 @@ export default defineConfig({
     },
   },
   build: {
-    // When Vite root is src/extension, outDir is relative to that folder.
-    // We want dist-extension at the project root.
-    outDir: "../../dist-extension",
+    outDir: "dist-extension",
     emptyOutDir: true,
     rollupOptions: {
       input: {
