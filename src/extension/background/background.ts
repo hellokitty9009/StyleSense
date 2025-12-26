@@ -89,20 +89,19 @@ chrome.runtime.onInstalled.addListener(() => {
   });
 });
 
-chrome.contextMenus.onClicked.addListener((info, tab) => {
-  if (info.menuItemId === 'analyze-product') {
-    const url = info.linkUrl || info.pageUrl;
-    if (url && tab?.windowId) {
-      chrome.storage.local.set({ pendingAnalysisUrl: url }, () => {
-        chrome.sidePanel.open({ windowId: tab.windowId! });
-      });
+// Only add listener if contextMenus is available
+if (chrome.contextMenus) {
+  chrome.contextMenus.onClicked.addListener((info, tab) => {
+    if (info.menuItemId === 'analyze-product') {
+      const url = info.linkUrl || info.pageUrl;
+      if (url && tab?.windowId) {
+        chrome.storage.local.set({ pendingAnalysisUrl: url }, () => {
+          chrome.sidePanel.open({ windowId: tab.windowId! });
+        });
+      }
     }
-  }
-});
+  });
+}
 
-// Handle extension icon click - open side panel
-chrome.action.onClicked.addListener((tab) => {
-  if (tab.windowId) {
-    chrome.sidePanel.open({ windowId: tab.windowId });
-  }
-});
+// NOTE: chrome.action.onClicked doesn't fire when default_popup is defined
+// The popup handles user interaction instead
