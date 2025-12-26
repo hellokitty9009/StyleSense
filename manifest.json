@@ -1,0 +1,50 @@
+{
+  "manifest_version": 3,
+  "name": "StyleSense Studio",
+  "version": "1.0.0",
+  "description": "AI-powered fashion analysis - check if clothes fit your style before you buy",
+  "permissions": [
+    "activeTab",
+    "storage",
+    "sidePanel"
+  ],
+  "host_permissions": [
+    "https://*.myntra.com/*",
+    "https://*.amazon.in/*",
+    "https://*.flipkart.com/*",
+    "https://*.ajio.com/*",
+    "https://*.nykaa.com/*"
+  ],
+  "action": {
+    "default_popup": "src/extension/popup/index.html",
+    "default_icon": {
+      "16": "src/extension/icons/icon16.png",
+      "48": "src/extension/icons/icon48.png",
+      "128": "src/extension/icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "src/extension/icons/icon16.png",
+    "48": "src/extension/icons/icon48.png",
+    "128": "src/extension/icons/icon128.png"
+  },
+  "background": {
+    "service_worker": "src/extension/background/background.ts",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.myntra.com/*",
+        "https://*.amazon.in/*",
+        "https://*.flipkart.com/*",
+        "https://*.ajio.com/*",
+        "https://*.nykaa.com/*"
+      ],
+      "js": ["src/extension/content/content.tsx"]
+    }
+  ],
+  "side_panel": {
+    "default_path": "src/extension/sidepanel/index.html"
+  }
+}
