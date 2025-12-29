@@ -3,9 +3,8 @@ import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { crx } from "@crxjs/vite-plugin";
 
-// Import manifest with correct typing for CRXJS
 const manifest = {
-  manifest_version: 3,
+  manifest_version: 3 as const,
   name: "StyleSense Studio",
   version: "1.0.0",
   description: "AI-powered fashion analysis - check if clothes fit your style before you buy",
@@ -15,24 +14,24 @@ const manifest = {
     "https://*.amazon.in/*",
     "https://*.flipkart.com/*",
     "https://*.ajio.com/*",
-    "https://*.nykaa.com/*"
+    "https://*.nykaa.com/*",
   ],
   action: {
     default_popup: "src/extension/popup/index.html",
     default_icon: {
       "16": "src/extension/icons/icon16.png",
       "48": "src/extension/icons/icon48.png",
-      "128": "src/extension/icons/icon128.png"
-    }
+      "128": "src/extension/icons/icon128.png",
+    },
   },
   icons: {
     "16": "src/extension/icons/icon16.png",
     "48": "src/extension/icons/icon48.png",
-    "128": "src/extension/icons/icon128.png"
+    "128": "src/extension/icons/icon128.png",
   },
   background: {
     service_worker: "src/extension/background/background.ts",
-    type: "module" as const
+    type: "module" as const,
   },
   content_scripts: [
     {
@@ -41,21 +40,18 @@ const manifest = {
         "https://*.amazon.in/*",
         "https://*.flipkart.com/*",
         "https://*.ajio.com/*",
-        "https://*.nykaa.com/*"
+        "https://*.nykaa.com/*",
       ],
-      js: ["src/extension/content/content.ts"]
-    }
+      js: ["src/extension/content/content.ts"],
+    },
   ],
   side_panel: {
-    default_path: "src/extension/sidepanel/index.html"
-  }
+    default_path: "src/extension/sidepanel/index.html",
+  },
 };
 
 export default defineConfig({
-  plugins: [
-    react(),
-    crx({ manifest }),
-  ],
+  plugins: [react(), crx({ manifest })],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
@@ -64,5 +60,10 @@ export default defineConfig({
   build: {
     outDir: "dist-extension",
     emptyOutDir: true,
+    rollupOptions: {
+      input: {
+        background: "src/extension/background/background.ts",
+      },
+    },
   },
 });
