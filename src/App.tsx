@@ -12,6 +12,7 @@ import ProfileSummary from "./pages/ProfileSummary";
 import ProductAnalysis from "./pages/ProductAnalysis";
 import AnalysisResult from "./pages/AnalysisResult";
 import EditProfile from "./pages/EditProfile";
+import ExtensionBuild from "./pages/ExtensionBuild";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -31,6 +32,7 @@ const App = () => (
           <Route path="/analyze" element={<ProtectedRoute><ProductAnalysis /></ProtectedRoute>} />
           <Route path="/analysis-result/:id" element={<ProtectedRoute><AnalysisResult /></ProtectedRoute>} />
           <Route path="/edit-profile" element={<ProtectedRoute><EditProfile /></ProtectedRoute>} />
+          <Route path="/extension-build" element={<ExtensionBuild />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
