@@ -121,3 +121,11 @@ if (chrome.contextMenus) {
 
 // NOTE: chrome.action.onClicked doesn't fire when default_popup is defined
 // The popup handles user interaction instead
+// Only add this listener if no popup is defined (guard for safety)
+if (chrome.action && chrome.action.onClicked) {
+  chrome.action.onClicked.addListener((tab) => {
+    if (tab.windowId) {
+      chrome.sidePanel.open({ windowId: tab.windowId });
+    }
+  });
+}
