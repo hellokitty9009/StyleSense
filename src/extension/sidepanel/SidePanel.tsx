@@ -2,7 +2,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from '@/components/ui/sonner';
-import { Sparkles, Loader2, CheckCircle2, AlertCircle, XCircle, ArrowLeft, ExternalLink, ChevronDown, ChevronUp, Bug, MessageCircle, Send, X } from 'lucide-react';
+import { Sparkles, Loader2, CheckCircle2, AlertCircle, XCircle, ArrowLeft, ExternalLink, ChevronDown, ChevronUp, Bug, MessageCircle, Send, X, Store } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -12,6 +12,45 @@ import { IS_DEV, WEB_APP_LOGIN_PATH, WEB_APP_URL } from '@/lib/config';
 import { debugLog, trackAuthEvent, getDebugInfo, logEnvironmentInfo } from '@/lib/debugLogger';
 
 const queryClient = new QueryClient();
+
+// Site detection utility
+const getSiteInfo = (url: string | null): { name: string; color: string; bgColor: string } | null => {
+  if (!url) return null;
+  
+  const urlLower = url.toLowerCase();
+  
+  if (urlLower.includes('myntra.com')) {
+    return { name: 'Myntra', color: 'text-pink-700 dark:text-pink-400', bgColor: 'bg-pink-100 dark:bg-pink-900/40' };
+  }
+  if (urlLower.includes('flipkart.com')) {
+    return { name: 'Flipkart', color: 'text-blue-700 dark:text-blue-400', bgColor: 'bg-blue-100 dark:bg-blue-900/40' };
+  }
+  if (urlLower.includes('amazon.in') || urlLower.includes('amazon.com')) {
+    return { name: 'Amazon', color: 'text-orange-700 dark:text-orange-400', bgColor: 'bg-orange-100 dark:bg-orange-900/40' };
+  }
+  if (urlLower.includes('ajio.com')) {
+    return { name: 'AJIO', color: 'text-purple-700 dark:text-purple-400', bgColor: 'bg-purple-100 dark:bg-purple-900/40' };
+  }
+  if (urlLower.includes('nykaa.com') || urlLower.includes('nykaafashion.com')) {
+    return { name: 'Nykaa', color: 'text-rose-700 dark:text-rose-400', bgColor: 'bg-rose-100 dark:bg-rose-900/40' };
+  }
+  
+  return { name: 'Shopping Site', color: 'text-gray-700 dark:text-gray-400', bgColor: 'bg-gray-100 dark:bg-gray-900/40' };
+};
+
+// Site Badge Component
+const SiteBadge = ({ url }: { url: string | null }) => {
+  const siteInfo = getSiteInfo(url);
+  
+  if (!siteInfo) return null;
+  
+  return (
+    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${siteInfo.bgColor} ${siteInfo.color}`}>
+      <Store className="w-3 h-3" />
+      {siteInfo.name}
+    </span>
+  );
+};
 
 interface Analysis {
   id: string;
@@ -1301,6 +1340,9 @@ const SidePanelContent = () => {
 
         {/* Product Header */}
         <Card className="p-4 mb-4">
+          <div className="flex justify-between items-start mb-3">
+            <SiteBadge url={productUrl} />
+          </div>
           <div className="flex gap-4">
             {analysis.product_image_url && (
               <img 
