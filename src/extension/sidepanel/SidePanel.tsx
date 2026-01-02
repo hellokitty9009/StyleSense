@@ -836,8 +836,10 @@ const SidePanelContent = () => {
     const [messages, setMessages] = useState<ChatMessage[]>([]);
     const [input, setInput] = useState('');
     const [isLoading, setIsLoading] = useState(false);
+    const [isLoadingHistory, setIsLoadingHistory] = useState(false);
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
+    const hasLoadedHistory = useRef(false);
 
     const scrollToBottom = () => {
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -853,6 +855,58 @@ const SidePanelContent = () => {
       }
     }, [isOpen]);
 
+    // Load chat history when opening chat for a product
+    useEffect(() => {
+      if (isOpen && productUrl && !hasLoadedHistory.current) {
+        loadChatHistory();
+      }
+    }, [isOpen, productUrl]);
+
+    const loadChatHistory = async () => {
+      if (!productUrl) return;
+      
+      setIsLoadingHistory(true);
+      try {
+        const { data, error } = await supabase
+          .from('chat_messages')
+          .select('role, content')
+          .eq('product_url', productUrl)
+          .order('created_at', { ascending: true });
+
+        if (error) {
+          console.error('Error loading chat history:', error);
+          return;
+        }
+
+        if (data && data.length > 0) {
+          setMessages(data.map(m => ({ role: m.role as 'user' | 'assistant', content: m.content })));
+          hasLoadedHistory.current = true;
+        }
+      } catch (err) {
+        console.error('Failed to load chat history:', err);
+      } finally {
+        setIsLoadingHistory(false);
+      }
+    };
+
+    const saveChatMessage = async (role: 'user' | 'assistant', content: string) => {
+      if (!productUrl) return;
+      
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return;
+
+        await supabase.from('chat_messages').insert({
+          user_id: user.id,
+          product_url: productUrl,
+          role,
+          content
+        });
+      } catch (err) {
+        console.error('Failed to save message:', err);
+      }
+    };
+
     const sendMessage = async () => {
       if (!input.trim() || isLoading) return;
 
@@ -860,6 +914,9 @@ const SidePanelContent = () => {
       setMessages(prev => [...prev, userMessage]);
       setInput('');
       setIsLoading(true);
+
+      // Save user message to database
+      await saveChatMessage('user', userMessage.content);
 
       let assistantContent = '';
 
@@ -927,6 +984,11 @@ const SidePanelContent = () => {
             }
           }
         }
+
+        // Save assistant response to database after streaming completes
+        if (assistantContent) {
+          await saveChatMessage('assistant', assistantContent);
+        }
       } catch (error) {
         console.error('Chat error:', error);
         setMessages(prev => [...prev, { 
@@ -972,14 +1034,40 @@ const SidePanelContent = () => {
             <MessageCircle className="w-4 h-4 text-primary" />
             <span className="font-semibold text-sm">Ask about this product</span>
           </div>
-          <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setIsOpen(false)}>
-            <X className="w-4 h-4" />
-          </Button>
+          <div className="flex items-center gap-1">
+            {messages.length > 0 && (
+              <Button 
+                variant="ghost" 
+                size="sm" 
+                className="h-6 text-xs px-2"
+                onClick={async () => {
+                  if (productUrl) {
+                    const { data: { user } } = await supabase.auth.getUser();
+                    if (user) {
+                      await supabase.from('chat_messages').delete().eq('product_url', productUrl).eq('user_id', user.id);
+                    }
+                  }
+                  setMessages([]);
+                  hasLoadedHistory.current = true; // Prevent reloading
+                }}
+              >
+                Clear
+              </Button>
+            )}
+            <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setIsOpen(false)}>
+              <X className="w-4 h-4" />
+            </Button>
+          </div>
         </div>
 
         {/* Messages */}
         <div className="flex-1 overflow-y-auto p-3 space-y-3 min-h-[150px]">
-          {messages.length === 0 ? (
+          {isLoadingHistory ? (
+            <div className="flex items-center justify-center py-4">
+              <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
+              <span className="text-xs text-muted-foreground ml-2">Loading chat history...</span>
+            </div>
+          ) : messages.length === 0 ? (
             <div className="space-y-2">
               <p className="text-xs text-muted-foreground text-center mb-3">
                 Ask me anything about this product!
