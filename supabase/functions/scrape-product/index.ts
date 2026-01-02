@@ -41,18 +41,16 @@ serve(async (req) => {
       );
     }
 
-    // Check if this is a Myntra product URL
-    const myntraProductId = extractMyntraProductId(productUrl);
-    const isMyntra = myntraProductId !== null;
-    
-    console.log('Is Myntra product:', isMyntra, 'Product ID:', myntraProductId);
+    // Detect site type
+    const siteInfo = detectSite(productUrl);
+    console.log('Site detected:', siteInfo.type, 'Product ID:', siteInfo.productId);
 
     let mainPageData: any;
     let reviewsPageData: any = null;
 
-    if (isMyntra && myntraProductId) {
+    if (siteInfo.type === 'myntra' && siteInfo.productId) {
       // For Myntra, scrape both main product page and reviews page in parallel
-      const reviewsUrl = `https://www.myntra.com/reviews/${myntraProductId}`;
+      const reviewsUrl = `https://www.myntra.com/reviews/${siteInfo.productId}`;
       console.log('Scraping Myntra product + reviews:', productUrl, reviewsUrl);
 
       const [mainResponse, reviewsResponse] = await Promise.allSettled([
@@ -106,9 +104,41 @@ serve(async (req) => {
       } else {
         console.warn('Failed to scrape reviews page, continuing with main page data only');
       }
+    } else if (siteInfo.type === 'flipkart' && siteInfo.productId) {
+      // For Flipkart, scrape main page with longer wait for dynamic content
+      console.log('Scraping Flipkart product:', productUrl);
+      
+      const firecrawlResponse = await fetch('https://api.firecrawl.dev/v1/scrape', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${FIRECRAWL_API_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          url: productUrl,
+          formats: ['markdown', 'html'],
+          onlyMainContent: false, // Flipkart needs full page for specs
+          waitFor: 3000, // Longer wait for Flipkart's dynamic content
+        }),
+      });
+
+      if (!firecrawlResponse.ok) {
+        const errorText = await firecrawlResponse.text();
+        console.error('Firecrawl API error:', firecrawlResponse.status, errorText);
+        return new Response(
+          JSON.stringify({ 
+            error: 'Failed to scrape product page. The website may be blocking automated access.',
+            details: errorText 
+          }),
+          { status: firecrawlResponse.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      mainPageData = await firecrawlResponse.json();
+      console.log('Flipkart product page scraped successfully');
     } else {
-      // For non-Myntra products, scrape single URL
-      console.log('Calling Firecrawl API for single URL...');
+      // For other sites, scrape single URL with generic settings
+      console.log('Calling Firecrawl API for:', siteInfo.type);
       const firecrawlResponse = await fetch('https://api.firecrawl.dev/v1/scrape', {
         method: 'POST',
         headers: {
@@ -136,7 +166,7 @@ serve(async (req) => {
       }
 
       mainPageData = await firecrawlResponse.json();
-      console.log('Firecrawl response received');
+      console.log('Firecrawl response received for:', siteInfo.type);
     }
 
     // Extract product data from the scraped content
@@ -144,14 +174,14 @@ serve(async (req) => {
     const html = mainPageData.data?.html || '';
     const metadata = mainPageData.data?.metadata || {};
 
-    // Extract reviews from main page
-    let reviews = extractReviews(markdown, html, isMyntra);
+    // Extract reviews based on site type
+    let reviews = extractReviews(markdown, html, siteInfo.type);
 
     // If we have reviews page data for Myntra, extract and merge reviews
     if (reviewsPageData) {
       const reviewsMarkdown = reviewsPageData.data?.markdown || '';
       const reviewsHtml = reviewsPageData.data?.html || '';
-      const reviewsFromPage = extractReviews(reviewsMarkdown, reviewsHtml, true);
+      const reviewsFromPage = extractReviews(reviewsMarkdown, reviewsHtml, 'myntra');
       
       if (reviewsFromPage.length > 0) {
         console.log(`Extracted ${reviewsFromPage.length} reviews from reviews page`);
@@ -172,13 +202,13 @@ serve(async (req) => {
     // Try to extract product details from metadata and content
     const productData = {
       url: productUrl,
-      name: metadata.title || extractProductName(markdown, html),
-      price: extractPrice(markdown, html),
-      brand: extractBrand(markdown, html),
+      name: metadata.title || extractProductName(markdown, html, siteInfo.type),
+      price: extractPrice(markdown, html, siteInfo.type),
+      brand: extractBrand(markdown, html, siteInfo.type),
       imageUrl: metadata.ogImage || metadata.image || extractFirstImage(html),
       description: metadata.description || extractDescription(markdown),
       reviews,
-      specs: extractSpecs(markdown, html),
+      specs: extractSpecs(markdown, html, siteInfo.type),
       faqs: extractFAQs(markdown, html),
       rawContent: {
         mainPage: {
@@ -193,12 +223,12 @@ serve(async (req) => {
         } : null
       },
       scrapingMetadata: {
-        isMyntra,
-        productId: myntraProductId,
+        siteType: siteInfo.type,
+        productId: siteInfo.productId,
         reviewsPageScraped: !!reviewsPageData,
         reviewsExtracted: reviews.length,
         mainPageUrl: productUrl,
-        reviewsPageUrl: reviewsPageData ? `https://www.myntra.com/reviews/${myntraProductId}` : null
+        reviewsPageUrl: reviewsPageData && siteInfo.type === 'myntra' ? `https://www.myntra.com/reviews/${siteInfo.productId}` : null
       }
     };
 
@@ -228,6 +258,47 @@ serve(async (req) => {
 
 // Helper functions to extract data from scraped content
 
+type SiteType = 'myntra' | 'flipkart' | 'amazon' | 'ajio' | 'nykaa' | 'generic';
+
+interface SiteInfo {
+  type: SiteType;
+  productId: string | null;
+}
+
+function detectSite(url: string): SiteInfo {
+  // Myntra: https://www.myntra.com/jeans/roadster/name/28749636/buy
+  if (url.includes('myntra.com')) {
+    const match = url.match(/myntra\.com\/[^/]+\/[^/]+\/[^/]+\/(\d+)/);
+    return { type: 'myntra', productId: match ? match[1] : null };
+  }
+  
+  // Flipkart: https://www.flipkart.com/product-name/p/itm123abc
+  if (url.includes('flipkart.com')) {
+    const match = url.match(/\/p\/([a-zA-Z0-9]+)/);
+    return { type: 'flipkart', productId: match ? match[1] : null };
+  }
+  
+  // Amazon: https://www.amazon.in/dp/B0123ABC or /gp/product/B0123ABC
+  if (url.includes('amazon.')) {
+    const match = url.match(/\/(?:dp|gp\/product)\/([A-Z0-9]+)/);
+    return { type: 'amazon', productId: match ? match[1] : null };
+  }
+  
+  // AJIO: https://www.ajio.com/brand/product/p/123456
+  if (url.includes('ajio.com')) {
+    const match = url.match(/\/p\/(\d+)/);
+    return { type: 'ajio', productId: match ? match[1] : null };
+  }
+  
+  // Nykaa: https://www.nykaa.com/product/p/123456
+  if (url.includes('nykaa.com')) {
+    const match = url.match(/\/p\/(\d+)/);
+    return { type: 'nykaa', productId: match ? match[1] : null };
+  }
+  
+  return { type: 'generic', productId: null };
+}
+
 function extractMyntraProductId(url: string): string | null {
   // Match Myntra product URLs like:
   // https://www.myntra.com/jeans/roadster/the-lifestyle-co-men-pure-cotton-baggy-fit-denim-jeans/28749636/buy
@@ -237,7 +308,7 @@ function extractMyntraProductId(url: string): string | null {
   return match ? match[1] : null;
 }
 
-function extractProductName(markdown: string, html: string): string {
+function extractProductName(markdown: string, html: string, siteType: SiteType = 'generic'): string {
   // Try to find product name in markdown (usually in heading)
   const headingMatch = markdown.match(/^#\s+(.+)$/m);
   if (headingMatch) return headingMatch[1];
@@ -249,7 +320,7 @@ function extractProductName(markdown: string, html: string): string {
   return 'Product';
 }
 
-function extractPrice(markdown: string, html: string): string | null {
+function extractPrice(markdown: string, html: string, siteType: SiteType = 'generic'): string | null {
   // Look for price patterns (₹, Rs, INR)
   const pricePatterns = [
     /₹\s*[\d,]+/,
@@ -257,6 +328,12 @@ function extractPrice(markdown: string, html: string): string | null {
     /INR\s*[\d,]+/i,
     /Price:\s*₹?\s*[\d,]+/i,
   ];
+
+  // Flipkart-specific: Look for selling price
+  if (siteType === 'flipkart') {
+    const flipkartPrice = markdown.match(/₹[\d,]+/) || html.match(/class="[^"]*price[^"]*"[^>]*>₹([\d,]+)/i);
+    if (flipkartPrice) return flipkartPrice[0];
+  }
 
   for (const pattern of pricePatterns) {
     const match = markdown.match(pattern) || html.match(pattern);
@@ -266,7 +343,15 @@ function extractPrice(markdown: string, html: string): string | null {
   return null;
 }
 
-function extractBrand(markdown: string, html: string): string | null {
+function extractBrand(markdown: string, html: string, siteType: SiteType = 'generic'): string | null {
+  // Flipkart-specific brand extraction
+  if (siteType === 'flipkart') {
+    // Flipkart often has brand in first link or bold text
+    const flipkartBrand = markdown.match(/^\[([A-Z][a-zA-Z\s&]+)\]/m) ||
+                          markdown.match(/^##?\s*\[?([A-Z][a-zA-Z\s&]+)\]?/m);
+    if (flipkartBrand) return flipkartBrand[1].trim();
+  }
+
   // Look for brand mentions
   const brandMatch = markdown.match(/Brand:\s*([^\n]+)/i) || 
                      markdown.match(/by\s+([A-Z][a-zA-Z\s&]+)/);
@@ -286,12 +371,11 @@ function extractDescription(markdown: string): string {
   return paragraphs[0]?.substring(0, 300) || '';
 }
 
-function extractReviews(markdown: string, html: string, isMyntra = false): Array<{text: string, rating?: number}> {
+function extractReviews(markdown: string, html: string, siteType: SiteType = 'generic'): Array<{text: string, rating?: number}> {
   const reviews: Array<{text: string, rating?: number}> = [];
   
-  if (isMyntra) {
+  if (siteType === 'myntra') {
     // Myntra-specific review extraction
-    // Split by double newlines to get potential review blocks
     const reviewBlocks = markdown.split(/\n{2,}/);
     
     for (const block of reviewBlocks) {
@@ -299,60 +383,104 @@ function extractReviews(markdown: string, html: string, isMyntra = false): Array
       
       // Skip navigation, headers, buttons, metadata, and short content
       if (
-        trimmed.length < 50 || // Too short to be a review
-        trimmed.startsWith('|') || // Table/link
-        trimmed.startsWith('[') || // Link like [All Reviews]
-        trimmed.startsWith('**Rs.') || // Price
+        trimmed.length < 50 ||
+        trimmed.startsWith('|') ||
+        trimmed.startsWith('[') ||
+        trimmed.startsWith('**Rs.') ||
         trimmed.includes('SORT BY') ||
         trimmed.includes('FILTER BY') ||
         trimmed.includes('Customer Photos') ||
         trimmed.includes('What Customers Said') ||
         trimmed.includes('View All Reviews') ||
         trimmed.includes('Write a Review') ||
-        trimmed.match(/^\d+\s+\d+$/) || // Like counts "14 1"
-        trimmed.match(/^https?:/) || // URLs
-        trimmed.match(/^#+\s/) || // Headers
-        trimmed.match(/^\*\*\d+\*\*$/) // Bold numbers like **5**
+        trimmed.match(/^\d+\s+\d+$/) ||
+        trimmed.match(/^https?:/) ||
+        trimmed.match(/^#+\s/) ||
+        trimmed.match(/^\*\*\d+\*\*$/)
       ) {
         continue;
       }
       
-      // Extract rating if present (look for digit at the end or star pattern)
       let rating: number | undefined;
       const ratingMatch = trimmed.match(/(\d)\s*$/);
       if (ratingMatch) {
         rating = parseInt(ratingMatch[1]);
       } else {
-        // Look for star ratings
         const starMatch = trimmed.match(/★+/);
         if (starMatch) {
           rating = starMatch[0].length;
         }
       }
       
-      // Clean the review text
       let reviewText = trimmed
-        .replace(/\s*\d\s*$/, '') // Remove rating digit at end
-        .replace(/★+/g, '') // Remove stars
+        .replace(/\s*\d\s*$/, '')
+        .replace(/★+/g, '')
         .trim();
       
-      // Remove author/date line (typically short line at end)
       const lines = reviewText.split('\n').filter(l => l.trim());
       if (lines.length > 1 && lines[lines.length - 1].length < 50) {
-        lines.pop(); // Remove last line (likely author/date)
+        lines.pop();
         reviewText = lines.join(' ').trim();
       }
       
-      // Final validation - must be substantial text
       if (reviewText.length > 50 && !reviewText.match(/^[\d\s\*\[\]]+$/)) {
-        reviews.push({ 
-          text: reviewText,
-          rating 
-        });
+        reviews.push({ text: reviewText, rating });
+      }
+    }
+  } else if (siteType === 'flipkart') {
+    // Flipkart-specific review extraction
+    // Look for review patterns in markdown
+    const reviewBlocks = markdown.split(/\n{2,}/);
+    
+    for (const block of reviewBlocks) {
+      const trimmed = block.trim();
+      
+      // Skip short content, navigation, headers
+      if (
+        trimmed.length < 30 ||
+        trimmed.startsWith('|') ||
+        trimmed.startsWith('[') ||
+        trimmed.includes('ADD TO CART') ||
+        trimmed.includes('BUY NOW') ||
+        trimmed.includes('Specifications') ||
+        trimmed.includes('Seller') ||
+        trimmed.match(/^#+\s/) ||
+        trimmed.match(/^₹/) ||
+        trimmed.match(/^\d+%\s*off/i)
+      ) {
+        continue;
+      }
+      
+      // Look for rating pattern (e.g., "5 ★" or "★★★★★")
+      let rating: number | undefined;
+      const ratingMatch = trimmed.match(/^(\d)\s*★/) || trimmed.match(/★+/);
+      if (ratingMatch) {
+        if (ratingMatch[1]) {
+          rating = parseInt(ratingMatch[1]);
+        } else {
+          rating = ratingMatch[0].length;
+        }
+      }
+      
+      // Check if this looks like a review (has enough words, mentions product aspects)
+      const reviewIndicators = ['quality', 'product', 'fit', 'size', 'good', 'bad', 'nice', 'excellent', 'poor', 'worth', 'recommend', 'bought', 'purchase'];
+      const lowerText = trimmed.toLowerCase();
+      const isLikelyReview = reviewIndicators.some(indicator => lowerText.includes(indicator)) || rating !== undefined;
+      
+      if (isLikelyReview && trimmed.length > 30) {
+        let reviewText = trimmed
+          .replace(/^\d\s*★\s*/, '')
+          .replace(/★+/g, '')
+          .replace(/READ MORE/gi, '')
+          .trim();
+        
+        if (reviewText.length > 20) {
+          reviews.push({ text: reviewText, rating });
+        }
       }
     }
   } else {
-    // Generic review extraction for non-Myntra sites
+    // Generic review extraction
     const reviewSectionMatch = markdown.match(/##?\s*Reviews?([\s\S]*?)(?=##|$)/i);
     if (reviewSectionMatch) {
       const reviewSection = reviewSectionMatch[1];
@@ -369,10 +497,25 @@ function extractReviews(markdown: string, html: string, isMyntra = false): Array
   return reviews;
 }
 
-function extractSpecs(markdown: string, html: string): Record<string, string> {
+function extractSpecs(markdown: string, html: string, siteType: SiteType = 'generic'): Record<string, string> {
   const specs: Record<string, string> = {};
   
-  // Look for specification tables or lists
+  // Flipkart-specific: Look for specifications section
+  if (siteType === 'flipkart') {
+    // Flipkart has specs in table format or key-value pairs
+    const specSection = markdown.match(/Specifications([\s\S]*?)(?=##|Reviews|$)/i);
+    if (specSection) {
+      const specLines = specSection[1].split('\n');
+      for (const line of specLines) {
+        const kvMatch = line.match(/^\s*([^|:]+)[:|]\s*(.+)$/);
+        if (kvMatch && kvMatch[1].trim().length < 50) {
+          specs[kvMatch[1].trim()] = kvMatch[2].trim();
+        }
+      }
+    }
+  }
+  
+  // Generic spec extraction
   const specPatterns = [
     /(?:^|\n)\*?\*?([^:\n]+):\s*([^\n]+)/g,
     /\|([^|]+)\|([^|]+)\|/g,
@@ -383,7 +526,7 @@ function extractSpecs(markdown: string, html: string): Record<string, string> {
     while ((match = pattern.exec(markdown)) !== null) {
       const key = match[1]?.trim();
       const value = match[2]?.trim();
-      if (key && value && key.length < 50) {
+      if (key && value && key.length < 50 && !specs[key]) {
         specs[key] = value;
       }
     }
