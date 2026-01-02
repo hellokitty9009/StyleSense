@@ -2,7 +2,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from '@/components/ui/sonner';
-import { Sparkles, Loader2, CheckCircle2, AlertCircle, XCircle, ArrowLeft, ExternalLink, ChevronDown, ChevronUp, Bug } from 'lucide-react';
+import { Sparkles, Loader2, CheckCircle2, AlertCircle, XCircle, ArrowLeft, ExternalLink, ChevronDown, ChevronUp, Bug, MessageCircle, Send, X } from 'lucide-react';
+import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { supabase } from '@/integrations/supabase/client';
@@ -346,6 +347,7 @@ const SidePanelContent = () => {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [status, setStatus] = useState('');
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
+  const [productData, setProductData] = useState<any>(null);
   const [userProfile, setUserProfile] = useState<any>(null);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -515,7 +517,7 @@ const SidePanelContent = () => {
       }
 
       debugLog('SidePanel', 'Scrape successful, product:', scrapeData.productData?.name);
-
+      setProductData(scrapeData.productData);
       // Step 2: Analyze with AI
       setStatus("Analyzing with AI...");
       debugLog('SidePanel', 'Calling analyze-product...');
@@ -823,9 +825,231 @@ const SidePanelContent = () => {
     );
   };
 
+  // Product Chat Component
+  interface ChatMessage {
+    role: 'user' | 'assistant';
+    content: string;
+  }
+
+  const ProductChat = () => {
+    const [isOpen, setIsOpen] = useState(false);
+    const [messages, setMessages] = useState<ChatMessage[]>([]);
+    const [input, setInput] = useState('');
+    const [isLoading, setIsLoading] = useState(false);
+    const messagesEndRef = useRef<HTMLDivElement>(null);
+    const inputRef = useRef<HTMLInputElement>(null);
+
+    const scrollToBottom = () => {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    };
+
+    useEffect(() => {
+      scrollToBottom();
+    }, [messages]);
+
+    useEffect(() => {
+      if (isOpen && inputRef.current) {
+        inputRef.current.focus();
+      }
+    }, [isOpen]);
+
+    const sendMessage = async () => {
+      if (!input.trim() || isLoading) return;
+
+      const userMessage: ChatMessage = { role: 'user', content: input.trim() };
+      setMessages(prev => [...prev, userMessage]);
+      setInput('');
+      setIsLoading(true);
+
+      let assistantContent = '';
+
+      try {
+        const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/product-chat`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
+          },
+          body: JSON.stringify({
+            messages: [...messages, userMessage].map(m => ({ role: m.role, content: m.content })),
+            productData: productData,
+            userProfile: userProfile,
+            analysisResult: analysis,
+          }),
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json();
+          throw new Error(errorData.error || 'Failed to get response');
+        }
+
+        if (!response.body) throw new Error('No response body');
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        // Add empty assistant message
+        setMessages(prev => [...prev, { role: 'assistant', content: '' }]);
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+
+          let newlineIndex: number;
+          while ((newlineIndex = buffer.indexOf('\n')) !== -1) {
+            const line = buffer.slice(0, newlineIndex).trim();
+            buffer = buffer.slice(newlineIndex + 1);
+
+            if (line.startsWith(':') || line === '') continue;
+            if (!line.startsWith('data: ')) continue;
+
+            const jsonStr = line.slice(6).trim();
+            if (jsonStr === '[DONE]') break;
+
+            try {
+              const parsed = JSON.parse(jsonStr);
+              const content = parsed.choices?.[0]?.delta?.content;
+              if (content) {
+                assistantContent += content;
+                setMessages(prev => {
+                  const updated = [...prev];
+                  if (updated.length > 0 && updated[updated.length - 1].role === 'assistant') {
+                    updated[updated.length - 1] = { role: 'assistant', content: assistantContent };
+                  }
+                  return updated;
+                });
+              }
+            } catch {
+              // Incomplete JSON, continue
+            }
+          }
+        }
+      } catch (error) {
+        console.error('Chat error:', error);
+        setMessages(prev => [...prev, { 
+          role: 'assistant', 
+          content: 'Sorry, I encountered an error. Please try again.' 
+        }]);
+        toast.error(error instanceof Error ? error.message : 'Chat failed');
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    const handleKeyDown = (e: React.KeyboardEvent) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendMessage();
+      }
+    };
+
+    const suggestedQuestions = [
+      "Is this worth the price?",
+      "Will this fit me well?",
+      "How's the quality?",
+    ];
+
+    if (!isOpen) {
+      return (
+        <Button
+          onClick={() => setIsOpen(true)}
+          className="fixed bottom-20 right-4 rounded-full w-12 h-12 shadow-lg"
+          size="icon"
+        >
+          <MessageCircle className="w-5 h-5" />
+        </Button>
+      );
+    }
+
+    return (
+      <div className="fixed bottom-16 left-2 right-2 bg-background border rounded-lg shadow-xl flex flex-col max-h-[60vh] z-50">
+        {/* Header */}
+        <div className="flex items-center justify-between p-3 border-b">
+          <div className="flex items-center gap-2">
+            <MessageCircle className="w-4 h-4 text-primary" />
+            <span className="font-semibold text-sm">Ask about this product</span>
+          </div>
+          <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setIsOpen(false)}>
+            <X className="w-4 h-4" />
+          </Button>
+        </div>
+
+        {/* Messages */}
+        <div className="flex-1 overflow-y-auto p-3 space-y-3 min-h-[150px]">
+          {messages.length === 0 ? (
+            <div className="space-y-2">
+              <p className="text-xs text-muted-foreground text-center mb-3">
+                Ask me anything about this product!
+              </p>
+              <div className="flex flex-wrap gap-1.5 justify-center">
+                {suggestedQuestions.map((q, idx) => (
+                  <button
+                    key={idx}
+                    onClick={() => {
+                      setInput(q);
+                      inputRef.current?.focus();
+                    }}
+                    className="text-xs bg-muted hover:bg-muted/80 px-2 py-1 rounded-full transition-colors"
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            messages.map((msg, idx) => (
+              <div
+                key={idx}
+                className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+              >
+                <div
+                  className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${
+                    msg.role === 'user'
+                      ? 'bg-primary text-primary-foreground'
+                      : 'bg-muted'
+                  }`}
+                >
+                  {msg.content || (isLoading && idx === messages.length - 1 ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : '')}
+                </div>
+              </div>
+            ))
+          )}
+          <div ref={messagesEndRef} />
+        </div>
+
+        {/* Input */}
+        <div className="p-2 border-t flex gap-2">
+          <Input
+            ref={inputRef}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="Ask a question..."
+            disabled={isLoading}
+            className="flex-1 text-sm h-9"
+          />
+          <Button 
+            size="icon" 
+            className="h-9 w-9" 
+            onClick={sendMessage} 
+            disabled={!input.trim() || isLoading}
+          >
+            {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+          </Button>
+        </div>
+      </div>
+    );
+  };
+
   const handleReset = () => {
     setProductUrl(null);
     setAnalysis(null);
+    setProductData(null);
     setIsAnalyzing(false);
     setError(null);
   };
@@ -1074,11 +1298,14 @@ const SidePanelContent = () => {
 
         {/* View Product Button */}
         <Button
-          className="w-full"
+          className="w-full mb-16"
           onClick={() => window.open(analysis.product_url, '_blank')}
         >
           View Product <ExternalLink className="w-4 h-4 ml-2" />
         </Button>
+        
+        {/* Product Chat */}
+        <ProductChat />
         
         <DebugPanel />
       </div>
