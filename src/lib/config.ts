@@ -5,6 +5,8 @@
 
 // Production URLs
 export const WEB_APP_URL = 'https://lcyrekgdtrkavfsfaeew.lovable.app';
+export const WEB_APP_LOGIN_PATH = '/login';
+export const WEB_APP_LOGIN_URL = `${WEB_APP_URL}${WEB_APP_LOGIN_PATH}`;
 export const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || 'https://lcyrekgdtrkavfsfaeew.supabase.co';
 export const SUPABASE_PROJECT_ID = 'lcyrekgdtrkavfsfaeew';
 

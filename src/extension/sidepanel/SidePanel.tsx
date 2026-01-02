@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { WEB_APP_URL } from '@/lib/config';
+import { IS_DEV, WEB_APP_LOGIN_PATH, WEB_APP_URL } from '@/lib/config';
 import { debugLog, trackAuthEvent, getDebugInfo, logEnvironmentInfo } from '@/lib/debugLogger';
 
 const queryClient = new QueryClient();
@@ -105,45 +105,82 @@ const DebugPanel = () => {
   );
 };
 
-// Helper function to open web app with proper error handling
-const openWebApp = (path: string = '/login', source: string = 'sidepanel') => {
-  const url = `${WEB_APP_URL}${path}?source=${source}`;
-  debugLog('SidePanel', 'Opening web app', { url });
-  
-  if (typeof chrome !== 'undefined' && chrome?.runtime?.sendMessage) {
-    // Use message-based approach for robust tab opening
-    chrome.runtime.sendMessage({ type: 'OPEN_WEB_APP', url }, (response) => {
-      if (chrome.runtime.lastError) {
-        debugLog('SidePanel', 'Message failed, falling back to tabs.create', chrome.runtime.lastError);
-        // Fallback to direct tabs.create
-        if (chrome?.tabs?.create) {
-          chrome.tabs.create({ url }, () => {
-            if (chrome.runtime.lastError) {
-              debugLog('SidePanel', 'tabs.create failed', chrome.runtime.lastError);
-              toast.error('Failed to open web app');
-              // Last resort: window.open
-              window.open(url, '_blank');
-            }
-          });
-        } else {
-          window.open(url, '_blank');
-        }
-      } else if (response && !response.success) {
-        debugLog('SidePanel', 'OPEN_WEB_APP failed', response.error);
-        toast.error('Failed to open web app');
-      }
-    });
-  } else if (typeof chrome !== 'undefined' && chrome?.tabs?.create) {
-    chrome.tabs.create({ url }, () => {
-      if (chrome.runtime.lastError) {
-        debugLog('SidePanel', 'tabs.create failed', chrome.runtime.lastError);
-        toast.error('Failed to open web app');
-        window.open(url, '_blank');
-      }
-    });
-  } else {
-    window.open(url, '_blank');
+// Helper utilities to open the web app reliably across contexts
+const getIsIframe = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.self !== window.top;
+  } catch {
+    // Cross-origin access throws; treat as embedded.
+    return true;
   }
+};
+
+const getHasChromeTabs = (): boolean => {
+  if (typeof window === 'undefined') return false;
+
+  // Guard against `window.chrome` existing on normal websites.
+  return (
+    typeof chrome !== 'undefined' &&
+    window.location.protocol === 'chrome-extension:' &&
+    !!chrome?.tabs?.create
+  );
+};
+
+const buildWebAppUrl = (path: string, source: string): string => {
+  const base = WEB_APP_URL.replace(/\/$/, '');
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  const url = new URL(`${base}${normalizedPath}`);
+  url.searchParams.set('source', source);
+  return url.toString();
+};
+
+// Helper function to open web app with robust context handling
+const openWebApp = (path: string = WEB_APP_LOGIN_PATH, source: string = 'sidepanel') => {
+  const targetUrl = buildWebAppUrl(path, source);
+  const isIframe = getIsIframe();
+  const hasChromeTabs = getHasChromeTabs();
+
+  const isSameOrigin = (() => {
+    try {
+      return new URL(targetUrl).origin === window.location.origin;
+    } catch {
+      return false;
+    }
+  })();
+
+  const chosenMethod = isIframe
+    ? 'top-location'
+    : isSameOrigin
+      ? 'location-assign'
+      : hasChromeTabs
+        ? 'chrome-tabs'
+        : 'location-assign';
+
+  console.log('[StyleSense] openWebApp', { isIframe, hasChromeTabs, chosenMethod, targetUrl });
+  debugLog('SidePanel', 'openWebApp', { isIframe, hasChromeTabs, chosenMethod, targetUrl });
+
+  if (isIframe) {
+    try {
+      window.top!.location.href = targetUrl;
+    } catch {
+      window.location.href = targetUrl;
+    }
+    return;
+  }
+
+  if (isSameOrigin) {
+    window.location.assign(targetUrl);
+    return;
+  }
+
+  if (hasChromeTabs) {
+    chrome.tabs.create({ url: targetUrl });
+    return;
+  }
+
+  // Deterministic fallback (avoids popups being blocked)
+  window.location.assign(targetUrl);
 };
 
 const SidePanelContent = () => {
@@ -489,6 +526,10 @@ const SidePanelContent = () => {
   }
 
   if (!isLoggedIn) {
+    const targetUrl = buildWebAppUrl(WEB_APP_LOGIN_PATH, 'sidepanel');
+    const isIframe = getIsIframe();
+    const hasChromeTabs = getHasChromeTabs();
+
     return (
       <div className="min-h-screen bg-background p-6 flex flex-col items-center justify-center text-center pb-16">
         <Sparkles className="h-12 w-12 text-primary mb-4" />
@@ -496,9 +537,109 @@ const SidePanelContent = () => {
         <p className="text-muted-foreground mb-4">
           Please sign in via the extension popup or web app.
         </p>
-        <Button onClick={() => openWebApp('/login', 'sidepanel')}>
-          Open StyleSense Web App
+
+        <Button asChild>
+          <a
+            href={targetUrl}
+            target="_blank"
+            rel="noreferrer"
+            onClick={(e) => {
+              // Decide method first, then act. Avoid popups in iframes.
+              const iframe = getIsIframe();
+              const tabs = getHasChromeTabs();
+
+              const sameOrigin = (() => {
+                try {
+                  return new URL(targetUrl).origin === window.location.origin;
+                } catch {
+                  return false;
+                }
+              })();
+
+              // 1) Embedded preview/iframe => navigate parent (deterministic)
+              if (iframe) {
+                console.log('[StyleSense] Open web app click', {
+                  isIframe: iframe,
+                  hasChromeTabs: tabs,
+                  chosenMethod: 'top-location',
+                  targetUrl,
+                });
+
+                e.preventDefault();
+                try {
+                  window.top!.location.href = targetUrl;
+                } catch {
+                  window.location.href = targetUrl;
+                }
+                return;
+              }
+
+              // 2) Already on the web app => navigate to the correct route
+              if (sameOrigin) {
+                console.log('[StyleSense] Open web app click', {
+                  isIframe: iframe,
+                  hasChromeTabs: tabs,
+                  chosenMethod: 'location-assign',
+                  targetUrl,
+                });
+
+                e.preventDefault();
+                window.location.assign(targetUrl);
+                return;
+              }
+
+              // 3) Extension pages => use chrome.tabs
+              if (tabs) {
+                console.log('[StyleSense] Open web app click', {
+                  isIframe: iframe,
+                  hasChromeTabs: tabs,
+                  chosenMethod: 'chrome-tabs',
+                  targetUrl,
+                });
+
+                e.preventDefault();
+                chrome.tabs.create({ url: targetUrl });
+                return;
+              }
+
+              // 4) Normal page (not iframe): prefer <a target=_blank>. Try window.open only for popup-block detection.
+              const w = window.open(targetUrl, '_blank', 'noopener,noreferrer');
+              if (w) {
+                console.log('[StyleSense] Open web app click', {
+                  isIframe: iframe,
+                  hasChromeTabs: tabs,
+                  chosenMethod: 'window-open',
+                  targetUrl,
+                });
+
+                e.preventDefault();
+                try {
+                  w.opener = null;
+                } catch {
+                  // ignore
+                }
+              } else {
+                console.log('[StyleSense] popup blocked');
+                console.log('[StyleSense] Open web app click', {
+                  isIframe: iframe,
+                  hasChromeTabs: tabs,
+                  chosenMethod: 'anchor-default',
+                  targetUrl,
+                });
+                // allow anchor default
+              }
+            }}
+          >
+            Open StyleSense Web App
+          </a>
         </Button>
+
+        {IS_DEV && (
+          <p className="mt-3 text-xs text-muted-foreground break-all max-w-xs">
+            debug: iframe={String(isIframe)} | chromeTabs={String(hasChromeTabs)} | url={targetUrl}
+          </p>
+        )}
+
         <DebugPanel />
       </div>
     );
