@@ -690,6 +690,26 @@ const SidePanelContent = () => {
     }
   };
 
+  // Confidence Badge Component matching web app styling
+  const ConfidenceBadge = ({ confidence }: { confidence: 'low' | 'medium' | 'high' }) => {
+    const getConfidenceStyles = () => {
+      switch (confidence) {
+        case 'high':
+          return 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200';
+        case 'medium':
+          return 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200';
+        case 'low':
+          return 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-200';
+      }
+    };
+
+    return (
+      <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${getConfidenceStyles()}`}>
+        {confidence} confidence
+      </span>
+    );
+  };
+
   // Collapsible Analysis Card Component for displaying detailed evidence
   const AnalysisCard = ({ 
     title, 
@@ -698,7 +718,8 @@ const SidePanelContent = () => {
     why, 
     detailedEvidence, 
     concerns, 
-    positiveSignals 
+    positiveSignals,
+    confidence
   }: { 
     title: string;
     mainText: string;
@@ -707,6 +728,7 @@ const SidePanelContent = () => {
     detailedEvidence?: string[];
     concerns?: string[];
     positiveSignals?: string[];
+    confidence?: 'low' | 'medium' | 'high';
   }) => {
     const [isExpanded, setIsExpanded] = useState(false);
     const hasDetails = (detailedEvidence && detailedEvidence.length > 0) || 
@@ -719,7 +741,10 @@ const SidePanelContent = () => {
 
     return (
       <Card className="p-4 mb-3">
-        <h3 className="font-semibold mb-1">{title}</h3>
+        <div className="flex items-center justify-between mb-1">
+          <h3 className="font-semibold">{title}</h3>
+          {confidence && <ConfidenceBadge confidence={confidence} />}
+        </div>
         <p className="text-primary font-medium">{mainText}</p>
         {summary && <p className="text-sm text-muted-foreground mt-1">{summary}</p>}
         
@@ -1006,6 +1031,7 @@ const SidePanelContent = () => {
           summary={analysis.size_analysis?.summary}
           why={analysis.size_analysis?.why}
           detailedEvidence={analysis.size_analysis?.detailed_evidence}
+          confidence={analysis.size_analysis?.confidence}
         />
 
         {/* Material Quality */}
@@ -1016,6 +1042,7 @@ const SidePanelContent = () => {
             summary={analysis.material_quality.summary}
             why={analysis.material_quality.why}
             detailedEvidence={analysis.material_quality.detailed_evidence}
+            confidence={analysis.material_quality.confidence}
           />
         )}
 
@@ -1027,6 +1054,7 @@ const SidePanelContent = () => {
             summary={analysis.fit_analysis.summary}
             why={analysis.fit_analysis.why}
             detailedEvidence={analysis.fit_analysis.detailed_evidence}
+            confidence={analysis.fit_analysis.confidence}
           />
         )}
 
@@ -1040,6 +1068,7 @@ const SidePanelContent = () => {
             detailedEvidence={analysis.authenticity.detailed_evidence}
             concerns={analysis.authenticity.concerns}
             positiveSignals={analysis.authenticity.positive_signals}
+            confidence={analysis.authenticity.confidence}
           />
         )}
 
