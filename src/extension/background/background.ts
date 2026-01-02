@@ -1,7 +1,9 @@
 /// <reference types="chrome" />
 // Background service worker
 
-import { WEB_APP_URL } from '@/lib/config';
+// NOTE: Keep this service worker compatible with classic execution by avoiding ESM imports.
+// If the built manifest is treated as non-module, top-level `import ...` would crash the worker.
+const WEB_APP_URL = 'https://lcyrekgdtrkavfsfaeew.lovable.app';
 
 console.log('[StyleSense BG] Service worker loaded at:', new Date().toISOString());
 console.log('[StyleSense BG] Web App URL:', WEB_APP_URL);
@@ -93,9 +95,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   // OPEN_WEB_APP - robust tab opening with window focus
   if (message.type === 'OPEN_WEB_APP') {
-    const targetUrl = message.url || `${WEB_APP_URL}/login`;
+    const targetUrl = message.targetUrl || message.url || `${WEB_APP_URL}/login`;
     console.log('[StyleSense BG] OPEN_WEB_APP - targetUrl:', targetUrl);
-    
+
     // Helper to verify tab was created and focus its window
     const focusTabAndWindow = (tabId: number, windowId: number, method: string) => {
       console.log(`[StyleSense BG] ${method} - Focusing window ${windowId} and tab ${tabId}`);
