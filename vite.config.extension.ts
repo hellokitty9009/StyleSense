@@ -48,6 +48,15 @@ const manifest = {
   side_panel: {
     default_path: "src/extension/sidepanel/index.html",
   },
+  // Allow web app to send messages to extension (for auth sync)
+  externally_connectable: {
+    matches: [
+      "https://lcyrekgdtrkavfsfaeew.lovable.app/*",
+      "https://*.lovable.app/*",
+      "http://localhost:8080/*",
+      "http://localhost:5173/*",
+    ],
+  },
 };
 
 export default defineConfig({

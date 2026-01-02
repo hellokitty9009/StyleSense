@@ -1,11 +1,15 @@
 /// <reference types="chrome" />
 // Background service worker
 
-console.log('[StyleSense BG] Service worker loaded at:', new Date().toISOString());
+import { WEB_APP_URL } from '@/lib/config';
 
-// Handle messages from popup and content scripts
+console.log('[StyleSense BG] Service worker loaded at:', new Date().toISOString());
+console.log('[StyleSense BG] Web App URL:', WEB_APP_URL);
+
+// Handle messages from popup, content scripts, and side panel
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  console.log('[StyleSense BG] Message received:', message.type, 'from:', sender.tab?.url || 'popup');
+  console.log('[StyleSense BG] Message received:', message.type, 'from:', sender.tab?.url || sender.origin || 'extension');
+  
   if (message.type === 'ANALYZE_PRODUCT') {
     console.log('[StyleSense BG] ANALYZE_PRODUCT - URL:', message.url);
     // Store the URL and open side panel
@@ -15,7 +19,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         chrome.sidePanel.open({ windowId }).then(() => {
           sendResponse({ success: true });
         }).catch((error) => {
-          console.error('Failed to open side panel:', error);
+          console.error('[StyleSense BG] Failed to open side panel:', error);
           sendResponse({ success: false, error: error.message });
         });
       };
@@ -37,20 +41,38 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true; // Keep channel open for async response
   }
 
+  // REQUEST_SESSION - deterministic session handshake protocol
+  if (message.type === 'REQUEST_SESSION') {
+    console.log('[StyleSense BG] REQUEST_SESSION request');
+    chrome.storage.local.get(['authSession'], (result) => {
+      console.log('[StyleSense BG] Session status:', !!result.authSession);
+      sendResponse({ 
+        session: result.authSession || null,
+        hasSession: !!result.authSession 
+      });
+    });
+    return true;
+  }
+
   if (message.type === 'GET_AUTH_STATUS') {
     console.log('[StyleSense BG] GET_AUTH_STATUS request');
     chrome.storage.local.get(['authSession'], (result) => {
       console.log('[StyleSense BG] Auth status:', !!result.authSession);
       sendResponse({ isLoggedIn: !!result.authSession });
     });
-    return true; // Keep channel open for async response
+    return true;
   }
 
   if (message.type === 'SET_AUTH_SESSION') {
     console.log('[StyleSense BG] SET_AUTH_SESSION - storing session');
     chrome.storage.local.set({ authSession: message.session }, () => {
-      console.log('[StyleSense BG] Session stored successfully');
-      sendResponse({ success: true });
+      if (chrome.runtime.lastError) {
+        console.error('[StyleSense BG] Failed to store session:', chrome.runtime.lastError);
+        sendResponse({ success: false, error: chrome.runtime.lastError.message });
+      } else {
+        console.log('[StyleSense BG] Session stored successfully');
+        sendResponse({ success: true });
+      }
     });
     return true;
   }
@@ -58,8 +80,30 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'CLEAR_AUTH_SESSION') {
     console.log('[StyleSense BG] CLEAR_AUTH_SESSION - removing session');
     chrome.storage.local.remove(['authSession'], () => {
-      console.log('[StyleSense BG] Session cleared successfully');
-      sendResponse({ success: true });
+      if (chrome.runtime.lastError) {
+        console.error('[StyleSense BG] Failed to clear session:', chrome.runtime.lastError);
+        sendResponse({ success: false, error: chrome.runtime.lastError.message });
+      } else {
+        console.log('[StyleSense BG] Session cleared successfully');
+        sendResponse({ success: true });
+      }
+    });
+    return true;
+  }
+
+  // OPEN_WEB_APP - message-based tab opening (robust)
+  if (message.type === 'OPEN_WEB_APP') {
+    const url = message.url || `${WEB_APP_URL}/login`;
+    console.log('[StyleSense BG] OPEN_WEB_APP - URL:', url);
+    
+    chrome.tabs.create({ url }, (tab) => {
+      if (chrome.runtime.lastError) {
+        console.error('[StyleSense BG] Failed to open tab:', chrome.runtime.lastError);
+        sendResponse({ success: false, error: chrome.runtime.lastError.message });
+      } else {
+        console.log('[StyleSense BG] Tab opened successfully, id:', tab?.id);
+        sendResponse({ success: true, tabId: tab?.id });
+      }
     });
     return true;
   }
@@ -84,6 +128,57 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  return true;
+});
+
+// Handle external messages from the web app (for auth sync)
+chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => {
+  console.log('[StyleSense BG] External message received:', message.type, 'from:', sender.origin);
+  
+  // Validate origin - only allow messages from our web app
+  const allowedOrigins = [
+    'https://lcyrekgdtrkavfsfaeew.lovable.app',
+    'http://localhost:8080', // For local development
+    'http://localhost:5173',
+  ];
+  
+  if (!sender.origin || !allowedOrigins.some(origin => sender.origin?.startsWith(origin))) {
+    console.warn('[StyleSense BG] Rejected message from unauthorized origin:', sender.origin);
+    sendResponse({ success: false, error: 'Unauthorized origin' });
+    return;
+  }
+  
+  if (message.type === 'SET_AUTH_SESSION') {
+    console.log('[StyleSense BG] External SET_AUTH_SESSION - storing session from web app');
+    chrome.storage.local.set({ authSession: message.session }, () => {
+      if (chrome.runtime.lastError) {
+        console.error('[StyleSense BG] Failed to store session:', chrome.runtime.lastError);
+        sendResponse({ success: false, error: chrome.runtime.lastError.message });
+      } else {
+        console.log('[StyleSense BG] Session from web app stored successfully');
+        sendResponse({ success: true });
+      }
+    });
+    return true;
+  }
+  
+  if (message.type === 'GET_AUTH_STATUS') {
+    console.log('[StyleSense BG] External GET_AUTH_STATUS request');
+    chrome.storage.local.get(['authSession'], (result) => {
+      sendResponse({ isLoggedIn: !!result.authSession });
+    });
+    return true;
+  }
+  
+  if (message.type === 'CLEAR_AUTH_SESSION') {
+    console.log('[StyleSense BG] External CLEAR_AUTH_SESSION - clearing session');
+    chrome.storage.local.remove(['authSession'], () => {
+      sendResponse({ success: true });
+    });
+    return true;
+  }
+  
+  sendResponse({ success: false, error: 'Unknown message type' });
   return true;
 });
 
