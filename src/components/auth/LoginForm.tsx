@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
+import type { Session } from "@supabase/supabase-js";
 
 // Check if we're in extension context
 const isExtension = typeof chrome !== 'undefined' && chrome?.storage?.local;
@@ -32,6 +33,40 @@ export const LoginForm = () => {
     resolver: zodResolver(loginSchema),
   });
 
+  // Sync session to extension if available
+  const syncSessionToExtension = async (session: Session) => {
+    // Try to send to extension via externally_connectable
+    if (typeof chrome !== 'undefined' && chrome?.runtime?.sendMessage) {
+      try {
+        // Get the extension ID from the URL params if present
+        const urlParams = new URLSearchParams(window.location.search);
+        const source = urlParams.get('source');
+        
+        if (source === 'sidepanel' || source === 'popup') {
+          // We came from the extension, try to sync back
+          console.log('[LoginForm] Attempting to sync session to extension...');
+          
+          // For externally_connectable, we need the extension ID
+          // The extension should have stored it, or we can try to detect it
+          // For now, store in localStorage so popup can retrieve it
+          localStorage.setItem('pendingExtensionSession', JSON.stringify(session));
+        }
+      } catch (e) {
+        console.log('[LoginForm] Extension sync not available:', e);
+      }
+    }
+    
+    // Also store in chrome.storage if we're in extension context
+    if (isExtension) {
+      try {
+        await chrome.storage.local.set({ authSession: session });
+        console.log('[LoginForm] Session synced to chrome.storage');
+      } catch (e) {
+        console.log('[LoginForm] Failed to sync to chrome.storage:', e);
+      }
+    }
+  };
+
   const onSubmit = async (data: LoginFormData) => {
     setIsLoading(true);
     try {
@@ -46,8 +81,12 @@ export const LoginForm = () => {
       if (error) throw error;
 
       // Sync session to extension storage if available
-      if (isExtension && signInData.session) {
-        await chrome.storage.local.set({ authSession: signInData.session });
+      if (signInData.session) {
+        if (isExtension) {
+          await chrome.storage.local.set({ authSession: signInData.session });
+        }
+        // Also try to sync to extension if we came from there
+        await syncSessionToExtension(signInData.session);
       }
 
       // Check if user has a complete profile

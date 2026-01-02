@@ -2,11 +2,13 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from '@/components/ui/sonner';
-import { Sparkles, Loader2, CheckCircle2, AlertCircle, XCircle, ArrowLeft, ExternalLink } from 'lucide-react';
+import { Sparkles, Loader2, CheckCircle2, AlertCircle, XCircle, ArrowLeft, ExternalLink, ChevronDown, ChevronUp, Bug } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import { WEB_APP_URL } from '@/lib/config';
+import { debugLog, trackAuthEvent, getDebugInfo, logEnvironmentInfo } from '@/lib/debugLogger';
 
 const queryClient = new QueryClient();
 
@@ -27,6 +29,123 @@ interface Analysis {
   };
 }
 
+// Debug Panel Component
+const DebugPanel = () => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [debugInfo, setDebugInfo] = useState(getDebugInfo());
+  const [authSession, setAuthSession] = useState<any>(null);
+
+  useEffect(() => {
+    // Refresh debug info periodically
+    const interval = setInterval(() => {
+      setDebugInfo(getDebugInfo());
+    }, 2000);
+
+    // Get auth session from storage
+    if (typeof chrome !== 'undefined' && chrome?.storage?.local) {
+      chrome.storage.local.get(['authSession'], (result) => {
+        if (result.authSession) {
+          const session = result.authSession as { 
+            user?: { id?: string }; 
+            expires_at?: string; 
+            access_token?: string 
+          };
+          setAuthSession({
+            userId: session.user?.id,
+            expiresAt: session.expires_at,
+            hasAccessToken: !!session.access_token,
+          });
+        }
+      });
+    }
+
+    return () => clearInterval(interval);
+  }, []);
+
+  return (
+    <div className="fixed bottom-0 left-0 right-0 bg-muted/95 border-t text-xs">
+      <button
+        onClick={() => setIsOpen(!isOpen)}
+        className="w-full p-2 flex items-center justify-center gap-1 hover:bg-muted"
+      >
+        <Bug className="w-3 h-3" />
+        Debug
+        {isOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
+      </button>
+      
+      {isOpen && (
+        <div className="p-3 max-h-48 overflow-auto space-y-2">
+          <div>
+            <strong>Environment:</strong>
+            <pre className="text-[10px] bg-background p-1 rounded mt-1 overflow-x-auto">
+              {JSON.stringify(debugInfo.environment, null, 2)}
+            </pre>
+          </div>
+          
+          {authSession && (
+            <div>
+              <strong>Auth Session:</strong>
+              <pre className="text-[10px] bg-background p-1 rounded mt-1 overflow-x-auto">
+                {JSON.stringify(authSession, null, 2)}
+              </pre>
+            </div>
+          )}
+          
+          <div>
+            <strong>Recent Auth Events ({debugInfo.auth.recentEvents.length}):</strong>
+            <pre className="text-[10px] bg-background p-1 rounded mt-1 overflow-x-auto">
+              {debugInfo.auth.recentEvents.length > 0 
+                ? JSON.stringify(debugInfo.auth.recentEvents.slice(-5), null, 2)
+                : 'No events yet'}
+            </pre>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+// Helper function to open web app with proper error handling
+const openWebApp = (path: string = '/login', source: string = 'sidepanel') => {
+  const url = `${WEB_APP_URL}${path}?source=${source}`;
+  debugLog('SidePanel', 'Opening web app', { url });
+  
+  if (typeof chrome !== 'undefined' && chrome?.runtime?.sendMessage) {
+    // Use message-based approach for robust tab opening
+    chrome.runtime.sendMessage({ type: 'OPEN_WEB_APP', url }, (response) => {
+      if (chrome.runtime.lastError) {
+        debugLog('SidePanel', 'Message failed, falling back to tabs.create', chrome.runtime.lastError);
+        // Fallback to direct tabs.create
+        if (chrome?.tabs?.create) {
+          chrome.tabs.create({ url }, () => {
+            if (chrome.runtime.lastError) {
+              debugLog('SidePanel', 'tabs.create failed', chrome.runtime.lastError);
+              toast.error('Failed to open web app');
+              // Last resort: window.open
+              window.open(url, '_blank');
+            }
+          });
+        } else {
+          window.open(url, '_blank');
+        }
+      } else if (response && !response.success) {
+        debugLog('SidePanel', 'OPEN_WEB_APP failed', response.error);
+        toast.error('Failed to open web app');
+      }
+    });
+  } else if (typeof chrome !== 'undefined' && chrome?.tabs?.create) {
+    chrome.tabs.create({ url }, () => {
+      if (chrome.runtime.lastError) {
+        debugLog('SidePanel', 'tabs.create failed', chrome.runtime.lastError);
+        toast.error('Failed to open web app');
+        window.open(url, '_blank');
+      }
+    });
+  } else {
+    window.open(url, '_blank');
+  }
+};
+
 const SidePanelContent = () => {
   const [productUrl, setProductUrl] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -41,76 +160,98 @@ const SidePanelContent = () => {
   const pendingUrlRef = useRef<string | null>(null);
   const hasInitializedRef = useRef(false);
 
-  // Step 1: Initialize auth from chrome storage and sync to Supabase
+  // Step 1: Initialize auth using REQUEST_SESSION protocol
   useEffect(() => {
+    logEnvironmentInfo('SidePanel');
+    
     const initializeAuth = async () => {
-      console.log('[SidePanel] Initializing auth...');
+      debugLog('SidePanel', 'Initializing auth...');
+      trackAuthEvent('INIT_START');
       
       try {
-        // First try to get session from chrome storage (set by ExtensionAuth)
-        if (typeof chrome !== 'undefined' && chrome?.storage?.local) {
-          const result = await chrome.storage.local.get(['authSession']);
+        // Use REQUEST_SESSION protocol for deterministic auth handshake
+        if (typeof chrome !== 'undefined' && chrome?.runtime?.sendMessage) {
+          debugLog('SidePanel', 'Requesting session from background...');
           
-        if (result.authSession) {
-            console.log('[SidePanel] Found session in chrome storage, syncing to Supabase...');
-            
-            // Type the session data
-            const storedSession = result.authSession as { 
-              access_token?: string; 
-              refresh_token?: string;
-            };
-            
-            if (storedSession.access_token && storedSession.refresh_token) {
-              // Set the session in Supabase client
-              const { data, error } = await supabase.auth.setSession({
-                access_token: storedSession.access_token,
-                refresh_token: storedSession.refresh_token,
-              });
+          chrome.runtime.sendMessage({ type: 'REQUEST_SESSION' }, async (response) => {
+            if (chrome.runtime.lastError) {
+              debugLog('SidePanel', 'REQUEST_SESSION failed', chrome.runtime.lastError);
+              trackAuthEvent('SESSION_REQUEST_FAILED', chrome.runtime.lastError);
+            } else if (response?.session) {
+              debugLog('SidePanel', 'Got session from background, syncing to Supabase...');
+              trackAuthEvent('SESSION_RECEIVED', { userId: response.session.user?.id });
               
-              if (error) {
-                console.error('[SidePanel] Failed to set session:', error);
-                // Clear invalid session
-                await chrome.storage.local.remove(['authSession']);
-              } else if (data.session) {
-                console.log('[SidePanel] Session synced successfully');
+              const storedSession = response.session;
+              if (storedSession.access_token && storedSession.refresh_token) {
+                const { data, error } = await supabase.auth.setSession({
+                  access_token: storedSession.access_token,
+                  refresh_token: storedSession.refresh_token,
+                });
+                
+                if (error) {
+                  debugLog('SidePanel', 'Failed to set session', error);
+                  trackAuthEvent('SESSION_SYNC_FAILED', error);
+                  // Clear invalid session
+                  chrome.runtime.sendMessage({ type: 'CLEAR_AUTH_SESSION' });
+                } else if (data.session) {
+                  debugLog('SidePanel', 'Session synced successfully');
+                  trackAuthEvent('SESSION_SYNCED', { userId: data.session.user.id });
+                }
               }
+            } else {
+              debugLog('SidePanel', 'No session in storage');
+              trackAuthEvent('NO_SESSION');
             }
-          }
-        }
-        // Now check the actual session state
-        const { data: { session } } = await supabase.auth.getSession();
-        console.log('[SidePanel] Session check:', !!session);
-        setIsLoggedIn(!!session);
-        
-        if (session) {
-          // Fetch user profile
-          console.log('[SidePanel] Fetching user profile...');
-          const { data: profile, error: profileError } = await supabase
-            .from('user_profiles')
-            .select('*')
-            .eq('user_id', session.user.id)
-            .maybeSingle();
-          
-          if (profileError) {
-            console.error('[SidePanel] Profile fetch error:', profileError);
-          } else {
-            console.log('[SidePanel] Profile loaded:', !!profile);
-            setUserProfile(profile);
-          }
+            
+            // Now check the actual session state
+            await checkAndSetSession();
+          });
+        } else {
+          // Non-extension context
+          await checkAndSetSession();
         }
       } catch (error) {
-        console.error('[SidePanel] Auth initialization error:', error);
-      } finally {
+        debugLog('SidePanel', 'Auth initialization error', error);
+        trackAuthEvent('INIT_ERROR', error);
         setLoading(false);
         hasInitializedRef.current = true;
       }
+    };
+
+    const checkAndSetSession = async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      debugLog('SidePanel', 'Session check:', !!session);
+      trackAuthEvent('SESSION_CHECK', { hasSession: !!session, userId: session?.user?.id });
+      
+      setIsLoggedIn(!!session);
+      
+      if (session) {
+        // Fetch user profile
+        debugLog('SidePanel', 'Fetching user profile...');
+        const { data: profile, error: profileError } = await supabase
+          .from('user_profiles')
+          .select('*')
+          .eq('user_id', session.user.id)
+          .maybeSingle();
+        
+        if (profileError) {
+          debugLog('SidePanel', 'Profile fetch error', profileError);
+        } else {
+          debugLog('SidePanel', 'Profile loaded:', !!profile);
+          setUserProfile(profile);
+        }
+      }
+      
+      setLoading(false);
+      hasInitializedRef.current = true;
     };
 
     initializeAuth();
 
     // Listen for auth state changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      console.log('[SidePanel] Auth state changed:', event);
+      debugLog('SidePanel', 'Auth state changed:', event);
+      trackAuthEvent('AUTH_STATE_CHANGE', { event, userId: session?.user?.id });
       setIsLoggedIn(!!session);
       
       if (!session) {
@@ -118,18 +259,43 @@ const SidePanelContent = () => {
       }
     });
 
+    // Listen for storage changes (auth synced from web app)
+    if (typeof chrome !== 'undefined' && chrome?.storage?.onChanged) {
+      const storageListener = (changes: { [key: string]: chrome.storage.StorageChange }, areaName: string) => {
+        if (areaName === 'local' && changes.authSession) {
+          debugLog('SidePanel', 'Auth session changed in storage');
+          trackAuthEvent('STORAGE_AUTH_CHANGED', { hasNewValue: !!changes.authSession.newValue });
+          
+          if (changes.authSession.newValue) {
+            // Re-initialize auth with new session
+            initializeAuth();
+          } else {
+            setIsLoggedIn(false);
+            setUserProfile(null);
+          }
+        }
+      };
+      
+      chrome.storage.onChanged.addListener(storageListener);
+      
+      return () => {
+        subscription.unsubscribe();
+        chrome.storage.onChanged.removeListener(storageListener);
+      };
+    }
+
     return () => subscription.unsubscribe();
   }, []);
 
   // Analysis function
   const runAnalysis = useCallback(async (url: string) => {
     if (!userProfile) {
-      console.error('[SidePanel] Cannot run analysis - no user profile');
+      debugLog('SidePanel', 'Cannot run analysis - no user profile');
       toast.error('Please complete your profile in the web app first');
       return;
     }
 
-    console.log('[SidePanel] Starting analysis for:', url);
+    debugLog('SidePanel', 'Starting analysis for:', url);
     setIsAnalyzing(true);
     setAnalysis(null);
     setError(null);
@@ -137,27 +303,27 @@ const SidePanelContent = () => {
     try {
       // Step 1: Scrape the product page
       setStatus("Scraping product page...");
-      console.log('[SidePanel] Calling scrape-product...');
+      debugLog('SidePanel', 'Calling scrape-product...');
       
       const { data: scrapeData, error: scrapeError } = await supabase.functions.invoke('scrape-product', {
         body: { productUrl: url }
       });
 
       if (scrapeError) {
-        console.error('[SidePanel] Scrape error:', scrapeError);
+        debugLog('SidePanel', 'Scrape error', scrapeError);
         throw new Error(scrapeError.message || 'Failed to scrape product page');
       }
       
       if (!scrapeData?.success) {
-        console.error('[SidePanel] Scrape failed:', scrapeData);
+        debugLog('SidePanel', 'Scrape failed', scrapeData);
         throw new Error(scrapeData?.error || 'Failed to scrape product page');
       }
 
-      console.log('[SidePanel] Scrape successful, product:', scrapeData.productData?.name);
+      debugLog('SidePanel', 'Scrape successful, product:', scrapeData.productData?.name);
 
       // Step 2: Analyze with AI
       setStatus("Analyzing with AI...");
-      console.log('[SidePanel] Calling analyze-product...');
+      debugLog('SidePanel', 'Calling analyze-product...');
       
       const { data: analysisData, error: analysisError } = await supabase.functions.invoke('analyze-product', {
         body: { 
@@ -167,16 +333,16 @@ const SidePanelContent = () => {
       });
 
       if (analysisError) {
-        console.error('[SidePanel] Analysis error:', analysisError);
+        debugLog('SidePanel', 'Analysis error', analysisError);
         throw new Error(analysisError.message || 'Failed to analyze product');
       }
       
       if (!analysisData?.success) {
-        console.error('[SidePanel] Analysis failed:', analysisData);
+        debugLog('SidePanel', 'Analysis failed', analysisData);
         throw new Error(analysisData?.error || 'Failed to analyze product');
       }
 
-      console.log('[SidePanel] Analysis complete, id:', analysisData.id);
+      debugLog('SidePanel', 'Analysis complete, id:', analysisData.id);
 
       // Fetch the saved analysis
       const { data: savedAnalysis } = await supabase
@@ -191,7 +357,7 @@ const SidePanelContent = () => {
 
       toast.success('Analysis complete!');
     } catch (err) {
-      console.error('[SidePanel] Analysis error:', err);
+      debugLog('SidePanel', 'Analysis error', err);
       const errorMessage = err instanceof Error ? err.message : 'Analysis failed';
       setError(errorMessage);
       toast.error(errorMessage);
@@ -208,7 +374,7 @@ const SidePanelContent = () => {
     
     // Check if we have a pending URL to analyze
     if (pendingUrlRef.current) {
-      console.log('[SidePanel] Processing pending URL:', pendingUrlRef.current);
+      debugLog('SidePanel', 'Processing pending URL:', pendingUrlRef.current);
       const url = pendingUrlRef.current;
       pendingUrlRef.current = null;
       runAnalysis(url);
@@ -219,7 +385,7 @@ const SidePanelContent = () => {
     if (typeof chrome !== 'undefined' && chrome?.storage?.local) {
       chrome.storage.local.get(['pendingAnalysisUrl'], (result) => {
         if (result.pendingAnalysisUrl) {
-          console.log('[SidePanel] Found pending URL in storage:', result.pendingAnalysisUrl);
+          debugLog('SidePanel', 'Found pending URL in storage:', result.pendingAnalysisUrl);
           const url = result.pendingAnalysisUrl as string;
           setProductUrl(url);
           chrome.storage.local.remove(['pendingAnalysisUrl']);
@@ -234,7 +400,7 @@ const SidePanelContent = () => {
     if (typeof chrome === 'undefined' || !chrome?.runtime?.onMessage) return;
     
     const messageListener = (message: any, _sender: any, sendResponse: (response?: any) => void) => {
-      console.log('[SidePanel] Received message:', message.type);
+      debugLog('SidePanel', 'Received message:', message.type);
       
       if (message.type === 'ANALYZE_PRODUCT' && message.url) {
         setProductUrl(message.url);
@@ -244,7 +410,7 @@ const SidePanelContent = () => {
           runAnalysis(message.url);
         } else {
           // Store for later when profile loads
-          console.log('[SidePanel] Profile not ready, storing URL for later');
+          debugLog('SidePanel', 'Profile not ready, storing URL for later');
           pendingUrlRef.current = message.url;
         }
         
@@ -255,7 +421,7 @@ const SidePanelContent = () => {
     };
 
     chrome.runtime.onMessage.addListener(messageListener);
-    console.log('[SidePanel] Message listener registered');
+    debugLog('SidePanel', 'Message listener registered');
 
     return () => {
       chrome.runtime.onMessage.removeListener(messageListener);
@@ -314,78 +480,69 @@ const SidePanelContent = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-background p-6 flex flex-col items-center justify-center text-center">
+      <div className="min-h-screen bg-background p-6 flex flex-col items-center justify-center text-center pb-16">
         <Loader2 className="h-8 w-8 text-primary animate-spin" />
         <p className="text-sm text-muted-foreground mt-2">Loading...</p>
+        <DebugPanel />
       </div>
     );
   }
 
   if (!isLoggedIn) {
     return (
-      <div className="min-h-screen bg-background p-6 flex flex-col items-center justify-center text-center">
+      <div className="min-h-screen bg-background p-6 flex flex-col items-center justify-center text-center pb-16">
         <Sparkles className="h-12 w-12 text-primary mb-4" />
         <h1 className="text-xl font-bold text-foreground mb-2">Sign In Required</h1>
         <p className="text-muted-foreground mb-4">
           Please sign in via the extension popup or web app.
         </p>
-        <Button onClick={() => {
-          const webAppUrl = 'https://lcyrekgdtrkavfsfaeew.lovable.app';
-          if (typeof chrome !== 'undefined' && chrome?.tabs) {
-            chrome.tabs.create({ url: webAppUrl });
-          } else {
-            window.open(webAppUrl, '_blank');
-          }
-        }}>
+        <Button onClick={() => openWebApp('/login', 'sidepanel')}>
           Open StyleSense Web App
         </Button>
+        <DebugPanel />
       </div>
     );
   }
 
   if (!userProfile) {
     return (
-      <div className="min-h-screen bg-background p-6 flex flex-col items-center justify-center text-center">
+      <div className="min-h-screen bg-background p-6 flex flex-col items-center justify-center text-center pb-16">
         <Sparkles className="h-12 w-12 text-primary mb-4" />
         <h1 className="text-xl font-bold text-foreground mb-2">Profile Required</h1>
         <p className="text-muted-foreground mb-4">
           Please complete your style profile in the web app first.
         </p>
-        <Button onClick={() => {
-          const webAppUrl = 'https://lcyrekgdtrkavfsfaeew.lovable.app';
-          if (typeof chrome !== 'undefined' && chrome?.tabs) {
-            chrome.tabs.create({ url: webAppUrl });
-          } else {
-            window.open(webAppUrl, '_blank');
-          }
-        }}>
+        <Button onClick={() => openWebApp('/', 'sidepanel')}>
           Complete Profile
         </Button>
+        <DebugPanel />
       </div>
     );
   }
 
   if (!productUrl) {
     return (
-      <div className="min-h-screen bg-background p-6 flex flex-col items-center justify-center text-center">
+      <div className="min-h-screen bg-background p-6 flex flex-col items-center justify-center text-center pb-16">
         <Sparkles className="h-12 w-12 text-primary mb-4" />
         <h1 className="text-xl font-bold text-foreground mb-2">StyleSense Studio</h1>
         <p className="text-muted-foreground">
           Click "Analyze Fit" on a supported shopping site to get personalized recommendations.
         </p>
+        <DebugPanel />
       </div>
     );
   }
 
   if (isAnalyzing) {
     return (
-      <div className="min-h-screen bg-background p-6 flex flex-col items-center justify-center text-center">
+      <div className="min-h-screen bg-background p-6 flex flex-col items-center justify-center text-center pb-16">
         <Loader2 className="h-12 w-12 text-primary mb-4 animate-spin" />
         <h1 className="text-xl font-bold text-foreground mb-2">Analyzing Product</h1>
         <p className="text-muted-foreground text-sm mb-2">{status}</p>
         <p className="text-xs text-muted-foreground break-all max-w-xs">
           {productUrl}
         </p>
+        <DebugPanel />
       </div>
     );
   }
@@ -393,7 +550,7 @@ const SidePanelContent = () => {
   // Error state with retry button
   if (error && !isAnalyzing) {
     return (
-      <div className="min-h-screen bg-background p-6 flex flex-col items-center justify-center text-center">
+      <div className="min-h-screen bg-background p-6 flex flex-col items-center justify-center text-center pb-16">
         <XCircle className="h-12 w-12 text-destructive mb-4" />
         <h1 className="text-xl font-bold text-foreground mb-2">Analysis Failed</h1>
         <p className="text-muted-foreground text-sm mb-4 max-w-xs">
@@ -412,13 +569,14 @@ const SidePanelContent = () => {
             {productUrl}
           </p>
         )}
+        <DebugPanel />
       </div>
     );
   }
 
   if (analysis) {
     return (
-      <div className="min-h-screen bg-background p-4">
+      <div className="min-h-screen bg-background p-4 pb-16">
         <Button variant="ghost" size="sm" onClick={handleReset} className="mb-4">
           <ArrowLeft className="w-4 h-4 mr-2" />
           Analyze Another
@@ -475,6 +633,8 @@ const SidePanelContent = () => {
         >
           View Product <ExternalLink className="w-4 h-4 ml-2" />
         </Button>
+        
+        <DebugPanel />
       </div>
     );
   }
