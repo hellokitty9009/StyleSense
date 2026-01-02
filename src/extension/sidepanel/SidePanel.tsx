@@ -26,21 +26,40 @@ interface Analysis {
   size_analysis: {
     runs: 'true_to_size' | 'small' | 'large';
     summary: string;
+    why?: string;
     data_quality?: 'solid' | 'sparse';
+    confidence: 'low' | 'medium' | 'high';
+    detailed_evidence?: string[];
   };
   material_quality: {
-    assessment: 'high' | 'medium' | 'low';
+    assessment?: 'high' | 'medium' | 'low';
     summary: string;
+    durability?: string;
+    feel?: string;
+    why?: string;
+    data_quality?: 'solid' | 'sparse';
+    confidence: 'low' | 'medium' | 'high';
+    detailed_evidence?: string[];
   };
   fit_analysis: {
-    assessment: 'good_fit' | 'acceptable_fit' | 'poor_fit';
+    assessment?: 'good_fit' | 'acceptable_fit' | 'poor_fit';
     summary: string;
+    persona_match?: string;
+    comfort?: string;
+    why?: string;
     data_quality?: 'solid' | 'sparse';
+    confidence: 'low' | 'medium' | 'high';
+    detailed_evidence?: string[];
   };
   authenticity: {
-    assessment: 'verified' | 'likely_authentic' | 'questionable';
+    assessment?: 'verified' | 'likely_authentic' | 'questionable';
     summary: string;
+    concerns?: string[];
+    positive_signals?: string[];
+    why?: string;
     data_quality?: 'solid' | 'sparse';
+    confidence: 'low' | 'medium' | 'high';
+    detailed_evidence?: string[];
   };
 }
 
@@ -671,6 +690,114 @@ const SidePanelContent = () => {
     }
   };
 
+  // Collapsible Analysis Card Component for displaying detailed evidence
+  const AnalysisCard = ({ 
+    title, 
+    mainText, 
+    summary, 
+    why, 
+    detailedEvidence, 
+    concerns, 
+    positiveSignals 
+  }: { 
+    title: string;
+    mainText: string;
+    summary?: string;
+    why?: string;
+    detailedEvidence?: string[];
+    concerns?: string[];
+    positiveSignals?: string[];
+  }) => {
+    const [isExpanded, setIsExpanded] = useState(false);
+    const hasDetails = (detailedEvidence && detailedEvidence.length > 0) || 
+                       (concerns && concerns.length > 0) || 
+                       (positiveSignals && positiveSignals.length > 0) ||
+                       why;
+    const evidenceCount = (detailedEvidence?.length || 0) + 
+                          (concerns?.length || 0) + 
+                          (positiveSignals?.length || 0);
+
+    return (
+      <Card className="p-4 mb-3">
+        <h3 className="font-semibold mb-1">{title}</h3>
+        <p className="text-primary font-medium">{mainText}</p>
+        {summary && <p className="text-sm text-muted-foreground mt-1">{summary}</p>}
+        
+        {hasDetails && (
+          <div className="mt-2">
+            <button
+              onClick={() => setIsExpanded(!isExpanded)}
+              className="flex items-center gap-1 text-xs text-primary hover:underline"
+            >
+              <span>
+                View Details
+                {evidenceCount > 0 && ` (${evidenceCount} point${evidenceCount !== 1 ? 's' : ''})`}
+              </span>
+              {isExpanded ? (
+                <ChevronUp className="w-3 h-3" />
+              ) : (
+                <ChevronDown className="w-3 h-3" />
+              )}
+            </button>
+            
+            {isExpanded && (
+              <div className="mt-2 space-y-2">
+                {why && (
+                  <div className="bg-muted p-2 rounded text-xs">
+                    <p className="font-medium mb-1">Why:</p>
+                    <p>{why}</p>
+                  </div>
+                )}
+                
+                {detailedEvidence && detailedEvidence.length > 0 && (
+                  <div className="bg-muted p-2 rounded text-xs">
+                    <p className="font-medium mb-1">Evidence:</p>
+                    <ul className="space-y-1">
+                      {detailedEvidence.map((evidence, idx) => (
+                        <li key={idx} className="flex items-start gap-1">
+                          <span className="text-primary">•</span>
+                          <span>{evidence}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                
+                {positiveSignals && positiveSignals.length > 0 && (
+                  <div className="bg-green-500/10 p-2 rounded text-xs">
+                    <p className="font-medium mb-1 text-green-600">Positive Signals:</p>
+                    <ul className="space-y-1">
+                      {positiveSignals.map((signal, idx) => (
+                        <li key={idx} className="flex items-start gap-1">
+                          <span className="text-green-600">✓</span>
+                          <span>{signal}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                
+                {concerns && concerns.length > 0 && (
+                  <div className="bg-destructive/10 p-2 rounded text-xs">
+                    <p className="font-medium mb-1 text-destructive">Concerns:</p>
+                    <ul className="space-y-1">
+                      {concerns.map((concern, idx) => (
+                        <li key={idx} className="flex items-start gap-1">
+                          <span className="text-destructive">!</span>
+                          <span>{concern}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </Card>
+    );
+  };
+
   const handleReset = () => {
     setProductUrl(null);
     setAnalysis(null);
@@ -873,37 +1000,47 @@ const SidePanelContent = () => {
         </Card>
 
         {/* Size Info */}
-        <Card className="p-4 mb-3">
-          <h3 className="font-semibold mb-1">Size</h3>
-          <p className="text-primary font-medium">{getSizeText()}</p>
-          <p className="text-sm text-muted-foreground mt-1">{analysis.size_analysis?.summary}</p>
-        </Card>
+        <AnalysisCard
+          title="Size"
+          mainText={getSizeText()}
+          summary={analysis.size_analysis?.summary}
+          why={analysis.size_analysis?.why}
+          detailedEvidence={analysis.size_analysis?.detailed_evidence}
+        />
 
         {/* Material Quality */}
         {analysis.material_quality && (
-          <Card className="p-4 mb-3">
-            <h3 className="font-semibold mb-1">Material</h3>
-            <p className="text-primary font-medium">{getMaterialText()}</p>
-            <p className="text-sm text-muted-foreground mt-1">{analysis.material_quality.summary}</p>
-          </Card>
+          <AnalysisCard
+            title="Material"
+            mainText={getMaterialText()}
+            summary={analysis.material_quality.summary}
+            why={analysis.material_quality.why}
+            detailedEvidence={analysis.material_quality.detailed_evidence}
+          />
         )}
 
         {/* Fit Analysis */}
         {analysis.fit_analysis && (
-          <Card className="p-4 mb-3">
-            <h3 className="font-semibold mb-1">Fit</h3>
-            <p className="text-primary font-medium">{getFitText()}</p>
-            <p className="text-sm text-muted-foreground mt-1">{analysis.fit_analysis.summary}</p>
-          </Card>
+          <AnalysisCard
+            title="Fit"
+            mainText={getFitText()}
+            summary={analysis.fit_analysis.summary}
+            why={analysis.fit_analysis.why}
+            detailedEvidence={analysis.fit_analysis.detailed_evidence}
+          />
         )}
 
         {/* Authenticity */}
         {analysis.authenticity && (
-          <Card className="p-4 mb-4">
-            <h3 className="font-semibold mb-1">Authenticity</h3>
-            <p className="text-primary font-medium">{getAuthenticityText()}</p>
-            <p className="text-sm text-muted-foreground mt-1">{analysis.authenticity.summary}</p>
-          </Card>
+          <AnalysisCard
+            title="Authenticity"
+            mainText={getAuthenticityText()}
+            summary={analysis.authenticity.summary}
+            why={analysis.authenticity.why}
+            detailedEvidence={analysis.authenticity.detailed_evidence}
+            concerns={analysis.authenticity.concerns}
+            positiveSignals={analysis.authenticity.positive_signals}
+          />
         )}
 
         {/* View Product Button */}
