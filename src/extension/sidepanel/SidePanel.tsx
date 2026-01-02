@@ -29,11 +29,12 @@ interface Analysis {
   };
 }
 
-// Debug Panel Component
+// Debug Panel Component with diagnostics and copy functionality
 const DebugPanel = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [debugInfo, setDebugInfo] = useState(getDebugInfo());
   const [authSession, setAuthSession] = useState<any>(null);
+  const [windowDiagnostics, setWindowDiagnostics] = useState<any>(null);
 
   useEffect(() => {
     // Refresh debug info periodically
@@ -62,6 +63,62 @@ const DebugPanel = () => {
     return () => clearInterval(interval);
   }, []);
 
+  const runDiagnostics = () => {
+    if (typeof chrome === 'undefined' || !chrome?.windows?.getCurrent) {
+      setWindowDiagnostics({ error: 'Chrome APIs not available' });
+      return;
+    }
+
+    const diagnostics: any = { timestamp: new Date().toISOString() };
+    
+    // Get current window
+    chrome.windows.getCurrent({}, (currentWindow) => {
+      diagnostics.currentWindow = {
+        id: currentWindow.id,
+        focused: currentWindow.focused,
+        type: currentWindow.type,
+        state: currentWindow.state
+      };
+      
+      // Get all windows
+      chrome.windows.getAll({}, (allWindows) => {
+        diagnostics.allWindows = allWindows.map(w => ({
+          id: w.id,
+          focused: w.focused,
+          type: w.type
+        }));
+        
+        // Query for web app tabs
+        const webAppOrigin = WEB_APP_URL.replace(/\/$/, '');
+        chrome.tabs.query({ url: `${webAppOrigin}/*` }, (tabs) => {
+          diagnostics.webAppTabs = tabs.map(t => ({
+            id: t.id,
+            windowId: t.windowId,
+            url: t.url,
+            active: t.active
+          }));
+          
+          setWindowDiagnostics(diagnostics);
+          console.log('[StyleSense] Diagnostics:', diagnostics);
+        });
+      });
+    });
+  };
+
+  const copyDebugLog = () => {
+    const log = {
+      timestamp: new Date().toISOString(),
+      environment: debugInfo.environment,
+      authSession,
+      recentEvents: debugInfo.auth.recentEvents,
+      windowDiagnostics
+    };
+    
+    navigator.clipboard.writeText(JSON.stringify(log, null, 2))
+      .then(() => toast.success('Debug log copied!'))
+      .catch(() => toast.error('Failed to copy'));
+  };
+
   return (
     <div className="fixed bottom-0 left-0 right-0 bg-muted/95 border-t text-xs">
       <button
@@ -74,7 +131,16 @@ const DebugPanel = () => {
       </button>
       
       {isOpen && (
-        <div className="p-3 max-h-48 overflow-auto space-y-2">
+        <div className="p-3 max-h-64 overflow-auto space-y-2">
+          <div className="flex gap-2 mb-2">
+            <Button size="sm" variant="outline" onClick={runDiagnostics} className="text-xs h-6">
+              Run Diagnostics
+            </Button>
+            <Button size="sm" variant="outline" onClick={copyDebugLog} className="text-xs h-6">
+              Copy Debug Log
+            </Button>
+          </div>
+          
           <div>
             <strong>Environment:</strong>
             <pre className="text-[10px] bg-background p-1 rounded mt-1 overflow-x-auto">
@@ -87,6 +153,15 @@ const DebugPanel = () => {
               <strong>Auth Session:</strong>
               <pre className="text-[10px] bg-background p-1 rounded mt-1 overflow-x-auto">
                 {JSON.stringify(authSession, null, 2)}
+              </pre>
+            </div>
+          )}
+          
+          {windowDiagnostics && (
+            <div>
+              <strong>Window Diagnostics:</strong>
+              <pre className="text-[10px] bg-background p-1 rounded mt-1 overflow-x-auto">
+                {JSON.stringify(windowDiagnostics, null, 2)}
               </pre>
             </div>
           )}
@@ -135,10 +210,12 @@ const buildWebAppUrl = (path: string, source: string): string => {
   return url.toString();
 };
 
-// Helper function to open web app with robust context handling
+// Helper function to open web app - ONLY uses background message for reliability
 const openWebApp = (path: string = WEB_APP_LOGIN_PATH, source: string = 'sidepanel') => {
   const targetUrl = buildWebAppUrl(path, source);
   const isIframe = getIsIframe();
+  const isExtensionPage = typeof window !== 'undefined' && window.location.protocol === 'chrome-extension:';
+  const canRuntimeMessage = typeof chrome !== 'undefined' && !!chrome?.runtime?.sendMessage;
 
   const isSameOrigin = (() => {
     try {
@@ -148,32 +225,25 @@ const openWebApp = (path: string = WEB_APP_LOGIN_PATH, source: string = 'sidepan
     }
   })();
 
-  const isExtensionPage = typeof window !== 'undefined' && window.location.protocol === 'chrome-extension:';
-  const canRuntimeMessage = typeof chrome !== 'undefined' && !!chrome?.runtime?.sendMessage;
-  const canTabsCreate = typeof chrome !== 'undefined' && !!chrome?.tabs?.create;
-
-  const chosenMethod = isIframe
-    ? 'top-location'
-    : isSameOrigin
-      ? 'location-assign'
-      : isExtensionPage && canRuntimeMessage
-        ? 'bg-message'
-        : isExtensionPage && canTabsCreate
-          ? 'chrome-tabs'
-          : 'location-assign';
-
-  console.log('[StyleSense] openWebApp', { 
+  console.log('[StyleSense] openWebApp called', { 
     isIframe, 
     isExtensionPage,
     canRuntimeMessage,
-    canTabsCreate,
-    chosenMethod, 
+    isSameOrigin,
     targetUrl 
   });
-  debugLog('SidePanel', 'openWebApp', { isIframe, isExtensionPage, chosenMethod, targetUrl });
-  trackAuthEvent('OPEN_WEB_APP_ATTEMPT', { isIframe, isExtensionPage, chosenMethod, targetUrl });
+  
+  trackAuthEvent('OPEN_WEB_APP_ATTEMPT', { 
+    isIframe, 
+    isExtensionPage, 
+    canRuntimeMessage,
+    isSameOrigin,
+    targetUrl 
+  });
 
+  // In iframe: navigate top window
   if (isIframe) {
+    console.log('[StyleSense] Navigating top window');
     try {
       window.top!.location.href = targetUrl;
     } catch {
@@ -182,62 +252,58 @@ const openWebApp = (path: string = WEB_APP_LOGIN_PATH, source: string = 'sidepan
     return;
   }
 
+  // Same origin: just navigate
   if (isSameOrigin) {
+    console.log('[StyleSense] Same origin - using location.assign');
     window.location.assign(targetUrl);
     return;
   }
 
-  // In extension pages, prefer messaging the background worker to open the tab (most reliable).
+  // Extension page: ALWAYS use background message (no direct chrome.tabs.create!)
   if (isExtensionPage && canRuntimeMessage) {
+    console.log('[StyleSense] Extension page - sending OPEN_WEB_APP to background');
     toast('Opening StyleSense web app…');
+    
     chrome.runtime.sendMessage({ type: 'OPEN_WEB_APP', url: targetUrl }, (response) => {
+      console.log('[StyleSense] OPEN_WEB_APP response:', response);
+      
       if (chrome.runtime.lastError) {
-        console.log('[StyleSense] OPEN_WEB_APP sendMessage error', chrome.runtime.lastError);
-        trackAuthEvent('OPEN_WEB_APP_FAILED', { via: 'bg-message', error: chrome.runtime.lastError.message });
-
-        if (canTabsCreate) {
-          chrome.tabs.create({ url: targetUrl }, () => {
-            if (chrome.runtime.lastError) {
-              console.log('[StyleSense] tabs.create error', chrome.runtime.lastError);
-              trackAuthEvent('OPEN_WEB_APP_FAILED', { via: 'chrome-tabs', error: chrome.runtime.lastError.message });
-              toast.error('Failed to open web app');
-            } else {
-              trackAuthEvent('OPEN_WEB_APP_OPENED', { via: 'chrome-tabs' });
-            }
-          });
-        } else {
-          toast.error('Failed to open web app');
-        }
+        console.error('[StyleSense] sendMessage error:', chrome.runtime.lastError);
+        trackAuthEvent('OPEN_WEB_APP_FAILED', { 
+          via: 'bg-message-error', 
+          error: chrome.runtime.lastError.message 
+        });
+        toast.error('Failed to open web app. Please try again.');
         return;
       }
 
       if (!response?.success) {
-        console.log('[StyleSense] OPEN_WEB_APP failed response', response);
-        trackAuthEvent('OPEN_WEB_APP_FAILED', { via: 'bg-message', error: response?.error || 'unknown' });
-        toast.error('Failed to open web app');
+        console.error('[StyleSense] Background returned failure:', response);
+        trackAuthEvent('OPEN_WEB_APP_FAILED', { 
+          via: 'bg-response-failed', 
+          error: response?.error || 'Unknown error',
+          response 
+        });
+        toast.error(response?.error || 'Failed to open web app');
         return;
       }
 
-      trackAuthEvent('OPEN_WEB_APP_OPENED', { via: 'bg-message', tabId: response?.tabId });
+      // Success!
+      console.log('[StyleSense] OPEN_WEB_APP success:', response);
+      trackAuthEvent('OPEN_WEB_APP_OPENED', { 
+        method: response.method,
+        tabId: response.tabId,
+        windowId: response.windowId,
+        url: response.url,
+        active: response.active
+      });
+      toast.success('Web app opened!');
     });
     return;
   }
 
-  if (isExtensionPage && canTabsCreate) {
-    toast('Opening StyleSense web app…');
-    chrome.tabs.create({ url: targetUrl }, () => {
-      if (chrome.runtime.lastError) {
-        console.log('[StyleSense] tabs.create error', chrome.runtime.lastError);
-        trackAuthEvent('OPEN_WEB_APP_FAILED', { via: 'chrome-tabs', error: chrome.runtime.lastError.message });
-        toast.error('Failed to open web app');
-      } else {
-        trackAuthEvent('OPEN_WEB_APP_OPENED', { via: 'chrome-tabs' });
-      }
-    });
-    return;
-  }
-
-  // Deterministic fallback (avoids popups being blocked)
+  // Fallback for non-extension contexts
+  console.log('[StyleSense] Fallback - using location.assign');
   window.location.assign(targetUrl);
 };
 

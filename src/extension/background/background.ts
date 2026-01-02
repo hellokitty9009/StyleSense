@@ -91,20 +91,128 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  // OPEN_WEB_APP - message-based tab opening (robust)
+  // OPEN_WEB_APP - robust tab opening with window focus
   if (message.type === 'OPEN_WEB_APP') {
-    const url = message.url || `${WEB_APP_URL}/login`;
-    console.log('[StyleSense BG] OPEN_WEB_APP - URL:', url);
+    const targetUrl = message.url || `${WEB_APP_URL}/login`;
+    console.log('[StyleSense BG] OPEN_WEB_APP - targetUrl:', targetUrl);
     
-    chrome.tabs.create({ url }, (tab) => {
+    // Helper to verify tab was created and focus its window
+    const focusTabAndWindow = (tabId: number, windowId: number, method: string) => {
+      console.log(`[StyleSense BG] ${method} - Focusing window ${windowId} and tab ${tabId}`);
+      
+      // Focus the window first
+      chrome.windows.update(windowId, { focused: true }, (win) => {
+        if (chrome.runtime.lastError) {
+          console.error('[StyleSense BG] windows.update error:', chrome.runtime.lastError);
+        } else {
+          console.log('[StyleSense BG] Window focused:', win?.id, 'focused:', win?.focused);
+        }
+        
+        // Then activate the tab
+        chrome.tabs.update(tabId, { active: true }, (tab) => {
+          if (chrome.runtime.lastError) {
+            console.error('[StyleSense BG] tabs.update error:', chrome.runtime.lastError);
+          } else {
+            console.log('[StyleSense BG] Tab activated:', tab?.id, 'url:', tab?.url);
+          }
+          
+          // Verify the tab exists and is correct
+          chrome.tabs.get(tabId, (verifiedTab) => {
+            if (chrome.runtime.lastError) {
+              console.error('[StyleSense BG] tabs.get verification failed:', chrome.runtime.lastError);
+              sendResponse({ 
+                success: false, 
+                error: chrome.runtime.lastError.message,
+                method,
+                tabId,
+                windowId
+              });
+            } else {
+              console.log('[StyleSense BG] Tab verified:', verifiedTab?.id, 'url:', verifiedTab?.url, 'active:', verifiedTab?.active);
+              sendResponse({ 
+                success: true, 
+                method,
+                tabId: verifiedTab?.id,
+                windowId: verifiedTab?.windowId,
+                url: verifiedTab?.url,
+                active: verifiedTab?.active
+              });
+            }
+          });
+        });
+      });
+    };
+    
+    // Fallback: create a new focused window if all else fails
+    const fallbackCreateWindow = () => {
+      console.log('[StyleSense BG] FALLBACK_WINDOW_CREATE - Creating new focused window');
+      chrome.windows.create({ url: targetUrl, focused: true, type: 'normal' }, (win) => {
+        if (chrome.runtime.lastError || !win) {
+          console.error('[StyleSense BG] FALLBACK failed:', chrome.runtime.lastError);
+          sendResponse({ success: false, error: chrome.runtime.lastError?.message || 'Window create failed', method: 'fallback-failed' });
+        } else {
+          console.log('[StyleSense BG] FALLBACK success - window:', win.id, 'tab:', win.tabs?.[0]?.id);
+          sendResponse({ 
+            success: true, 
+            method: 'fallback-window-create',
+            tabId: win.tabs?.[0]?.id,
+            windowId: win.id
+          });
+        }
+      });
+    };
+    
+    // Step 1: Query for existing tabs matching our web app
+    const webAppOrigin = WEB_APP_URL.replace(/\/$/, '');
+    console.log('[StyleSense BG] Querying for existing tabs with origin:', webAppOrigin);
+    
+    chrome.tabs.query({ url: `${webAppOrigin}/*` }, (existingTabs) => {
       if (chrome.runtime.lastError) {
-        console.error('[StyleSense BG] Failed to open tab:', chrome.runtime.lastError);
-        sendResponse({ success: false, error: chrome.runtime.lastError.message });
+        console.error('[StyleSense BG] tabs.query error:', chrome.runtime.lastError);
+      }
+      
+      console.log('[StyleSense BG] Found existing tabs:', existingTabs?.length || 0);
+      
+      if (existingTabs && existingTabs.length > 0) {
+        // Existing tab found - update it and focus
+        const existingTab = existingTabs[0];
+        console.log('[StyleSense BG] FOCUSED_EXISTING_TAB - Updating tab:', existingTab.id, 'to:', targetUrl);
+        
+        chrome.tabs.update(existingTab.id!, { url: targetUrl, active: true }, (updatedTab) => {
+          if (chrome.runtime.lastError || !updatedTab) {
+            console.error('[StyleSense BG] Failed to update existing tab:', chrome.runtime.lastError);
+            // Fall through to create new tab
+            createNewTab();
+          } else {
+            focusTabAndWindow(updatedTab.id!, updatedTab.windowId!, 'FOCUSED_EXISTING_TAB');
+          }
+        });
       } else {
-        console.log('[StyleSense BG] Tab opened successfully, id:', tab?.id);
-        sendResponse({ success: true, tabId: tab?.id });
+        // No existing tab - create new one
+        createNewTab();
       }
     });
+    
+    function createNewTab() {
+      console.log('[StyleSense BG] CREATED_AND_FOCUSED_TAB - Creating new tab');
+      
+      chrome.tabs.create({ url: targetUrl, active: true }, (tab) => {
+        if (chrome.runtime.lastError || !tab) {
+          console.error('[StyleSense BG] tabs.create error:', chrome.runtime.lastError);
+          fallbackCreateWindow();
+          return;
+        }
+        
+        console.log('[StyleSense BG] Tab created:', tab.id, 'windowId:', tab.windowId);
+        
+        if (tab.id && tab.windowId) {
+          focusTabAndWindow(tab.id, tab.windowId, 'CREATED_AND_FOCUSED_TAB');
+        } else {
+          fallbackCreateWindow();
+        }
+      });
+    }
+    
     return true;
   }
 
