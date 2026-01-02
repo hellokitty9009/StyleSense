@@ -45,12 +45,12 @@ export const ExtensionAuth = ({ onSuccess }: ExtensionAuthProps) => {
     setError(null);
     
     try {
-      // Create unique email with timestamp to avoid collisions
-      const timestamp = Date.now().toString(36);
       const sanitizedName = data.name.toLowerCase().replace(/\s+/g, '');
-      const email = `${sanitizedName}_${timestamp}@stylesense.local`;
-
+      
       if (isSignUp) {
+        // For signup, use simple email format (matching web app)
+        const email = `${sanitizedName}@stylesense.local`;
+        
         const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
           email,
           password: data.password,
@@ -66,6 +66,9 @@ export const ExtensionAuth = ({ onSuccess }: ExtensionAuthProps) => {
           onSuccess();
         }
       } else {
+        // For login, use simple email format (matching web app)
+        const email = `${sanitizedName}@stylesense.local`;
+        
         const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
           email,
           password: data.password,
