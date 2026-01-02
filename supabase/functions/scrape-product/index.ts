@@ -104,7 +104,7 @@ serve(async (req) => {
       } else {
         console.warn('Failed to scrape reviews page, continuing with main page data only');
       }
-    } else if (siteInfo.type === 'flipkart' && siteInfo.productId) {
+  } else if (siteInfo.type === 'flipkart' && siteInfo.productId) {
       // For Flipkart, scrape main page with longer wait for dynamic content
       console.log('Scraping Flipkart product:', productUrl);
       
@@ -136,6 +136,102 @@ serve(async (req) => {
 
       mainPageData = await firecrawlResponse.json();
       console.log('Flipkart product page scraped successfully');
+    } else if (siteInfo.type === 'amazon' && siteInfo.productId) {
+      // For Amazon, scrape with extended wait for dynamic content and reviews
+      console.log('Scraping Amazon product:', productUrl);
+      
+      const firecrawlResponse = await fetch('https://api.firecrawl.dev/v1/scrape', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${FIRECRAWL_API_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          url: productUrl,
+          formats: ['markdown', 'html'],
+          onlyMainContent: false, // Amazon needs full page for specs and reviews
+          waitFor: 4000, // Longer wait for Amazon's heavy dynamic content
+        }),
+      });
+
+      if (!firecrawlResponse.ok) {
+        const errorText = await firecrawlResponse.text();
+        console.error('Firecrawl API error:', firecrawlResponse.status, errorText);
+        return new Response(
+          JSON.stringify({ 
+            error: 'Failed to scrape product page. The website may be blocking automated access.',
+            details: errorText 
+          }),
+          { status: firecrawlResponse.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      mainPageData = await firecrawlResponse.json();
+      console.log('Amazon product page scraped successfully');
+    } else if (siteInfo.type === 'ajio' && siteInfo.productId) {
+      // For AJIO, scrape with settings optimized for their SPA
+      console.log('Scraping AJIO product:', productUrl);
+      
+      const firecrawlResponse = await fetch('https://api.firecrawl.dev/v1/scrape', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${FIRECRAWL_API_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          url: productUrl,
+          formats: ['markdown', 'html'],
+          onlyMainContent: false,
+          waitFor: 3000,
+        }),
+      });
+
+      if (!firecrawlResponse.ok) {
+        const errorText = await firecrawlResponse.text();
+        console.error('Firecrawl API error:', firecrawlResponse.status, errorText);
+        return new Response(
+          JSON.stringify({ 
+            error: 'Failed to scrape product page. The website may be blocking automated access.',
+            details: errorText 
+          }),
+          { status: firecrawlResponse.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      mainPageData = await firecrawlResponse.json();
+      console.log('AJIO product page scraped successfully');
+    } else if (siteInfo.type === 'nykaa' && siteInfo.productId) {
+      // For Nykaa, scrape with settings for their product pages
+      console.log('Scraping Nykaa product:', productUrl);
+      
+      const firecrawlResponse = await fetch('https://api.firecrawl.dev/v1/scrape', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${FIRECRAWL_API_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          url: productUrl,
+          formats: ['markdown', 'html'],
+          onlyMainContent: false,
+          waitFor: 3000,
+        }),
+      });
+
+      if (!firecrawlResponse.ok) {
+        const errorText = await firecrawlResponse.text();
+        console.error('Firecrawl API error:', firecrawlResponse.status, errorText);
+        return new Response(
+          JSON.stringify({ 
+            error: 'Failed to scrape product page. The website may be blocking automated access.',
+            details: errorText 
+          }),
+          { status: firecrawlResponse.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      mainPageData = await firecrawlResponse.json();
+      console.log('Nykaa product page scraped successfully');
     } else {
       // For other sites, scrape single URL with generic settings
       console.log('Calling Firecrawl API for:', siteInfo.type);
@@ -309,6 +405,27 @@ function extractMyntraProductId(url: string): string | null {
 }
 
 function extractProductName(markdown: string, html: string, siteType: SiteType = 'generic'): string {
+  // Site-specific name extraction
+  if (siteType === 'amazon') {
+    // Amazon product title is usually in span#productTitle
+    const amazonTitle = html.match(/<span[^>]*id="productTitle"[^>]*>([^<]+)<\/span>/i);
+    if (amazonTitle) return amazonTitle[1].trim();
+  }
+  
+  if (siteType === 'ajio') {
+    // AJIO has product name in specific class
+    const ajioTitle = html.match(/<h1[^>]*class="[^"]*prod-name[^"]*"[^>]*>([^<]+)<\/h1>/i) ||
+                      markdown.match(/^#\s+(.+)$/m);
+    if (ajioTitle) return ajioTitle[1].trim();
+  }
+  
+  if (siteType === 'nykaa') {
+    // Nykaa product name extraction
+    const nykaaTitle = html.match(/<h1[^>]*class="[^"]*product-title[^"]*"[^>]*>([^<]+)<\/h1>/i) ||
+                       markdown.match(/^#\s+(.+)$/m);
+    if (nykaaTitle) return nykaaTitle[1].trim();
+  }
+
   // Try to find product name in markdown (usually in heading)
   const headingMatch = markdown.match(/^#\s+(.+)$/m);
   if (headingMatch) return headingMatch[1];
@@ -321,6 +438,39 @@ function extractProductName(markdown: string, html: string, siteType: SiteType =
 }
 
 function extractPrice(markdown: string, html: string, siteType: SiteType = 'generic'): string | null {
+  // Site-specific price extraction
+  if (siteType === 'amazon') {
+    // Amazon has multiple price formats - look for the main price
+    const amazonPrice = html.match(/class="[^"]*a-price-whole[^"]*"[^>]*>([\d,]+)</) ||
+                        html.match(/class="[^"]*priceBlockBuyingPriceString[^"]*"[^>]*>₹([\d,]+)/) ||
+                        markdown.match(/₹[\d,]+(?:\.\d{2})?/);
+    if (amazonPrice) {
+      const price = amazonPrice[1] || amazonPrice[0];
+      return price.startsWith('₹') ? price : `₹${price}`;
+    }
+  }
+  
+  if (siteType === 'ajio') {
+    // AJIO price extraction
+    const ajioPrice = html.match(/class="[^"]*prod-sp[^"]*"[^>]*>₹([\d,]+)</) ||
+                      markdown.match(/₹[\d,]+/);
+    if (ajioPrice) {
+      const price = ajioPrice[1] || ajioPrice[0];
+      return price.startsWith('₹') ? price : `₹${price}`;
+    }
+  }
+  
+  if (siteType === 'nykaa') {
+    // Nykaa price extraction
+    const nykaaPrice = html.match(/class="[^"]*final-price[^"]*"[^>]*>₹([\d,]+)</) ||
+                       html.match(/class="[^"]*selling-price[^"]*"[^>]*>₹([\d,]+)</) ||
+                       markdown.match(/₹[\d,]+/);
+    if (nykaaPrice) {
+      const price = nykaaPrice[1] || nykaaPrice[0];
+      return price.startsWith('₹') ? price : `₹${price}`;
+    }
+  }
+
   // Look for price patterns (₹, Rs, INR)
   const pricePatterns = [
     /₹\s*[\d,]+/,
@@ -344,6 +494,31 @@ function extractPrice(markdown: string, html: string, siteType: SiteType = 'gene
 }
 
 function extractBrand(markdown: string, html: string, siteType: SiteType = 'generic'): string | null {
+  // Site-specific brand extraction
+  if (siteType === 'amazon') {
+    // Amazon brand is often in "by Brand" or "Brand:" format
+    const amazonBrand = html.match(/id="bylineInfo"[^>]*>.*?Visit the ([^<]+) Store/i) ||
+                        html.match(/id="bylineInfo"[^>]*>.*?Brand:\s*([^<]+)</i) ||
+                        markdown.match(/Visit the ([A-Z][a-zA-Z0-9\s&]+) Store/i) ||
+                        markdown.match(/Brand:\s*([^\n]+)/i);
+    if (amazonBrand) return amazonBrand[1].trim();
+  }
+  
+  if (siteType === 'ajio') {
+    // AJIO brand extraction
+    const ajioBrand = html.match(/class="[^"]*brand-name[^"]*"[^>]*>([^<]+)</i) ||
+                      markdown.match(/^\[([A-Z][a-zA-Z\s&]+)\]/m);
+    if (ajioBrand) return ajioBrand[1].trim();
+  }
+  
+  if (siteType === 'nykaa') {
+    // Nykaa brand extraction
+    const nykaaBrand = html.match(/class="[^"]*brand-name[^"]*"[^>]*>([^<]+)</i) ||
+                       html.match(/class="[^"]*product-brand[^"]*"[^>]*>([^<]+)</i) ||
+                       markdown.match(/Brand:\s*([^\n]+)/i);
+    if (nykaaBrand) return nykaaBrand[1].trim();
+  }
+
   // Flipkart-specific brand extraction
   if (siteType === 'flipkart') {
     // Flipkart often has brand in first link or bold text
@@ -429,13 +604,11 @@ function extractReviews(markdown: string, html: string, siteType: SiteType = 'ge
     }
   } else if (siteType === 'flipkart') {
     // Flipkart-specific review extraction
-    // Look for review patterns in markdown
     const reviewBlocks = markdown.split(/\n{2,}/);
     
     for (const block of reviewBlocks) {
       const trimmed = block.trim();
       
-      // Skip short content, navigation, headers
       if (
         trimmed.length < 30 ||
         trimmed.startsWith('|') ||
@@ -451,7 +624,6 @@ function extractReviews(markdown: string, html: string, siteType: SiteType = 'ge
         continue;
       }
       
-      // Look for rating pattern (e.g., "5 ★" or "★★★★★")
       let rating: number | undefined;
       const ratingMatch = trimmed.match(/^(\d)\s*★/) || trimmed.match(/★+/);
       if (ratingMatch) {
@@ -462,7 +634,6 @@ function extractReviews(markdown: string, html: string, siteType: SiteType = 'ge
         }
       }
       
-      // Check if this looks like a review (has enough words, mentions product aspects)
       const reviewIndicators = ['quality', 'product', 'fit', 'size', 'good', 'bad', 'nice', 'excellent', 'poor', 'worth', 'recommend', 'bought', 'purchase'];
       const lowerText = trimmed.toLowerCase();
       const isLikelyReview = reviewIndicators.some(indicator => lowerText.includes(indicator)) || rating !== undefined;
@@ -472,6 +643,160 @@ function extractReviews(markdown: string, html: string, siteType: SiteType = 'ge
           .replace(/^\d\s*★\s*/, '')
           .replace(/★+/g, '')
           .replace(/READ MORE/gi, '')
+          .trim();
+        
+        if (reviewText.length > 20) {
+          reviews.push({ text: reviewText, rating });
+        }
+      }
+    }
+  } else if (siteType === 'amazon') {
+    // Amazon-specific review extraction
+    const reviewBlocks = markdown.split(/\n{2,}/);
+    
+    for (const block of reviewBlocks) {
+      const trimmed = block.trim();
+      
+      // Skip non-review content
+      if (
+        trimmed.length < 40 ||
+        trimmed.startsWith('|') ||
+        trimmed.startsWith('[') ||
+        trimmed.includes('Add to Cart') ||
+        trimmed.includes('Buy Now') ||
+        trimmed.includes('Frequently bought') ||
+        trimmed.includes('Customers who viewed') ||
+        trimmed.includes('Sponsored') ||
+        trimmed.match(/^#+\s/) ||
+        trimmed.match(/^₹/) ||
+        trimmed.match(/^\d+%\s*off/i) ||
+        trimmed.includes('Report') ||
+        trimmed.includes('Helpful')
+      ) {
+        continue;
+      }
+      
+      // Amazon rating patterns: "5.0 out of 5 stars" or "★★★★★"
+      let rating: number | undefined;
+      const amazonRatingMatch = trimmed.match(/(\d(?:\.\d)?)\s*out of\s*5\s*stars?/i) ||
+                                 trimmed.match(/★+/) ||
+                                 trimmed.match(/(\d)\s*star/i);
+      if (amazonRatingMatch) {
+        if (amazonRatingMatch[1]) {
+          rating = Math.round(parseFloat(amazonRatingMatch[1]));
+        } else if (amazonRatingMatch[0].includes('★')) {
+          rating = amazonRatingMatch[0].length;
+        }
+      }
+      
+      const reviewIndicators = ['quality', 'product', 'value', 'price', 'good', 'bad', 'excellent', 'poor', 'worth', 'recommend', 'bought', 'purchase', 'delivery', 'size', 'fit', 'material', 'color'];
+      const lowerText = trimmed.toLowerCase();
+      const isLikelyReview = reviewIndicators.some(indicator => lowerText.includes(indicator)) || rating !== undefined;
+      
+      if (isLikelyReview && trimmed.length > 40) {
+        let reviewText = trimmed
+          .replace(/\d(?:\.\d)?\s*out of\s*5\s*stars?/gi, '')
+          .replace(/★+/g, '')
+          .replace(/Verified Purchase/gi, '')
+          .replace(/Reviewed in India on .+/gi, '')
+          .trim();
+        
+        if (reviewText.length > 30) {
+          reviews.push({ text: reviewText, rating });
+        }
+      }
+    }
+  } else if (siteType === 'ajio') {
+    // AJIO-specific review extraction
+    const reviewBlocks = markdown.split(/\n{2,}/);
+    
+    for (const block of reviewBlocks) {
+      const trimmed = block.trim();
+      
+      if (
+        trimmed.length < 30 ||
+        trimmed.startsWith('|') ||
+        trimmed.startsWith('[') ||
+        trimmed.includes('ADD TO BAG') ||
+        trimmed.includes('WISHLIST') ||
+        trimmed.includes('Size Guide') ||
+        trimmed.includes('Delivery') ||
+        trimmed.match(/^#+\s/) ||
+        trimmed.match(/^₹/)
+      ) {
+        continue;
+      }
+      
+      let rating: number | undefined;
+      const ratingMatch = trimmed.match(/(\d(?:\.\d)?)\s*\/\s*5/) ||
+                          trimmed.match(/★+/) ||
+                          trimmed.match(/^(\d)\s*$/m);
+      if (ratingMatch) {
+        if (ratingMatch[1]) {
+          rating = Math.round(parseFloat(ratingMatch[1]));
+        } else {
+          rating = ratingMatch[0].length;
+        }
+      }
+      
+      const reviewIndicators = ['quality', 'product', 'fit', 'size', 'fabric', 'good', 'nice', 'excellent', 'comfortable', 'worth', 'recommend', 'bought', 'love', 'perfect'];
+      const lowerText = trimmed.toLowerCase();
+      const isLikelyReview = reviewIndicators.some(indicator => lowerText.includes(indicator)) || rating !== undefined;
+      
+      if (isLikelyReview && trimmed.length > 30) {
+        let reviewText = trimmed
+          .replace(/\d(?:\.\d)?\s*\/\s*5/g, '')
+          .replace(/★+/g, '')
+          .trim();
+        
+        if (reviewText.length > 20) {
+          reviews.push({ text: reviewText, rating });
+        }
+      }
+    }
+  } else if (siteType === 'nykaa') {
+    // Nykaa-specific review extraction
+    const reviewBlocks = markdown.split(/\n{2,}/);
+    
+    for (const block of reviewBlocks) {
+      const trimmed = block.trim();
+      
+      if (
+        trimmed.length < 30 ||
+        trimmed.startsWith('|') ||
+        trimmed.startsWith('[') ||
+        trimmed.includes('ADD TO BAG') ||
+        trimmed.includes('BUY NOW') ||
+        trimmed.includes('Delivery') ||
+        trimmed.includes('Offers') ||
+        trimmed.match(/^#+\s/) ||
+        trimmed.match(/^₹/)
+      ) {
+        continue;
+      }
+      
+      let rating: number | undefined;
+      const ratingMatch = trimmed.match(/(\d(?:\.\d)?)\s*\/\s*5/) ||
+                          trimmed.match(/★+/) ||
+                          trimmed.match(/^(\d)\s*stars?/i);
+      if (ratingMatch) {
+        if (ratingMatch[1]) {
+          rating = Math.round(parseFloat(ratingMatch[1]));
+        } else if (ratingMatch[0].includes('★')) {
+          rating = ratingMatch[0].length;
+        }
+      }
+      
+      // Nykaa is beauty-focused, so different keywords
+      const reviewIndicators = ['skin', 'product', 'texture', 'fragrance', 'smell', 'good', 'nice', 'excellent', 'moisturizing', 'hydrating', 'worth', 'recommend', 'love', 'amazing', 'quality', 'shade', 'color', 'lasts', 'coverage'];
+      const lowerText = trimmed.toLowerCase();
+      const isLikelyReview = reviewIndicators.some(indicator => lowerText.includes(indicator)) || rating !== undefined;
+      
+      if (isLikelyReview && trimmed.length > 30) {
+        let reviewText = trimmed
+          .replace(/\d(?:\.\d)?\s*\/\s*5/g, '')
+          .replace(/★+/g, '')
+          .replace(/Verified Purchase/gi, '')
           .trim();
         
         if (reviewText.length > 20) {
@@ -500,7 +825,7 @@ function extractReviews(markdown: string, html: string, siteType: SiteType = 'ge
 function extractSpecs(markdown: string, html: string, siteType: SiteType = 'generic'): Record<string, string> {
   const specs: Record<string, string> = {};
   
-  // Flipkart-specific: Look for specifications section
+  // Site-specific spec extraction
   if (siteType === 'flipkart') {
     // Flipkart has specs in table format or key-value pairs
     const specSection = markdown.match(/Specifications([\s\S]*?)(?=##|Reviews|$)/i);
@@ -513,9 +838,80 @@ function extractSpecs(markdown: string, html: string, siteType: SiteType = 'gene
         }
       }
     }
+  } else if (siteType === 'amazon') {
+    // Amazon has "Product details" and "Technical Details" sections
+    const productDetailsSection = markdown.match(/(?:Product details|Technical Details|Product information)([\s\S]*?)(?=##|Customer reviews|$)/i);
+    if (productDetailsSection) {
+      const specLines = productDetailsSection[1].split('\n');
+      for (const line of specLines) {
+        const kvMatch = line.match(/^\s*([^:|\n]+)[:|]\s*(.+)$/);
+        if (kvMatch && kvMatch[1].trim().length < 50 && kvMatch[2].trim().length < 200) {
+          const key = kvMatch[1].trim().replace(/\*+/g, '');
+          const value = kvMatch[2].trim().replace(/\*+/g, '');
+          if (key && value && !key.includes('Customer') && !key.includes('Best Sellers')) {
+            specs[key] = value;
+          }
+        }
+      }
+    }
+    
+    // Also look for table-style specs
+    const tableSpecs = markdown.match(/\|([^|]+)\|([^|]+)\|/g);
+    if (tableSpecs) {
+      for (const row of tableSpecs) {
+        const match = row.match(/\|([^|]+)\|([^|]+)\|/);
+        if (match && match[1].trim().length < 50) {
+          specs[match[1].trim()] = match[2].trim();
+        }
+      }
+    }
+  } else if (siteType === 'ajio') {
+    // AJIO has "Product Details" section
+    const specSection = markdown.match(/(?:Product Details|Specifications|About This Product)([\s\S]*?)(?=##|Reviews|$)/i);
+    if (specSection) {
+      const specLines = specSection[1].split('\n');
+      for (const line of specLines) {
+        const kvMatch = line.match(/^\s*([^:|\n]+)[:|]\s*(.+)$/);
+        if (kvMatch && kvMatch[1].trim().length < 50) {
+          specs[kvMatch[1].trim()] = kvMatch[2].trim();
+        }
+      }
+    }
+    
+    // Look for specific AJIO patterns like "Fabric: Cotton"
+    const fabricMatch = markdown.match(/Fabric[:\s]+([^\n]+)/i);
+    if (fabricMatch) specs['Fabric'] = fabricMatch[1].trim();
+    
+    const fitMatch = markdown.match(/Fit[:\s]+([^\n]+)/i);
+    if (fitMatch) specs['Fit'] = fitMatch[1].trim();
+    
+    const patternMatch = markdown.match(/Pattern[:\s]+([^\n]+)/i);
+    if (patternMatch) specs['Pattern'] = patternMatch[1].trim();
+  } else if (siteType === 'nykaa') {
+    // Nykaa has "Product Details" and "Ingredients" sections
+    const specSection = markdown.match(/(?:Product Details|Description|About the Product)([\s\S]*?)(?=##|Reviews|How to use|$)/i);
+    if (specSection) {
+      const specLines = specSection[1].split('\n');
+      for (const line of specLines) {
+        const kvMatch = line.match(/^\s*([^:|\n]+)[:|]\s*(.+)$/);
+        if (kvMatch && kvMatch[1].trim().length < 50) {
+          specs[kvMatch[1].trim()] = kvMatch[2].trim();
+        }
+      }
+    }
+    
+    // Look for specific Nykaa patterns
+    const ingredientsMatch = markdown.match(/(?:Key Ingredients|Ingredients)[:\s]*([\s\S]*?)(?=\n\n|##|$)/i);
+    if (ingredientsMatch) specs['Ingredients'] = ingredientsMatch[1].trim().substring(0, 500);
+    
+    const skinTypeMatch = markdown.match(/Skin Type[:\s]+([^\n]+)/i);
+    if (skinTypeMatch) specs['Skin Type'] = skinTypeMatch[1].trim();
+    
+    const concernsMatch = markdown.match(/(?:Concerns|Suitable For)[:\s]+([^\n]+)/i);
+    if (concernsMatch) specs['Suitable For'] = concernsMatch[1].trim();
   }
   
-  // Generic spec extraction
+  // Generic spec extraction as fallback
   const specPatterns = [
     /(?:^|\n)\*?\*?([^:\n]+):\s*([^\n]+)/g,
     /\|([^|]+)\|([^|]+)\|/g,
