@@ -26,6 +26,21 @@ interface Analysis {
   size_analysis: {
     runs: 'true_to_size' | 'small' | 'large';
     summary: string;
+    data_quality?: 'solid' | 'sparse';
+  };
+  material_quality: {
+    assessment: 'high' | 'medium' | 'low';
+    summary: string;
+  };
+  fit_analysis: {
+    assessment: 'good_fit' | 'acceptable_fit' | 'poor_fit';
+    summary: string;
+    data_quality?: 'solid' | 'sparse';
+  };
+  authenticity: {
+    assessment: 'verified' | 'likely_authentic' | 'questionable';
+    summary: string;
+    data_quality?: 'solid' | 'sparse';
   };
 }
 
@@ -622,6 +637,37 @@ const SidePanelContent = () => {
       case 'true_to_size': return 'True to Size';
       case 'small': return 'Runs Small';
       case 'large': return 'Runs Large';
+      default: return 'Unknown';
+    }
+  };
+
+  const getMaterialText = () => {
+    if (!analysis?.material_quality) return '';
+    switch (analysis.material_quality.assessment) {
+      case 'high': return 'High Quality';
+      case 'medium': return 'Medium Quality';
+      case 'low': return 'Low Quality';
+      default: return 'Unknown';
+    }
+  };
+
+  const getFitText = () => {
+    if (!analysis?.fit_analysis) return '';
+    switch (analysis.fit_analysis.assessment) {
+      case 'good_fit': return 'Good Fit';
+      case 'acceptable_fit': return 'Acceptable Fit';
+      case 'poor_fit': return 'Poor Fit';
+      default: return 'Unknown';
+    }
+  };
+
+  const getAuthenticityText = () => {
+    if (!analysis?.authenticity) return '';
+    switch (analysis.authenticity.assessment) {
+      case 'verified': return 'Verified Authentic';
+      case 'likely_authentic': return 'Likely Authentic';
+      case 'questionable': return 'Questionable';
+      default: return 'Unknown';
     }
   };
 
@@ -827,11 +873,38 @@ const SidePanelContent = () => {
         </Card>
 
         {/* Size Info */}
-        <Card className="p-4 mb-4">
+        <Card className="p-4 mb-3">
           <h3 className="font-semibold mb-1">Size</h3>
           <p className="text-primary font-medium">{getSizeText()}</p>
-          <p className="text-sm text-muted-foreground mt-1">{analysis.size_analysis.summary}</p>
+          <p className="text-sm text-muted-foreground mt-1">{analysis.size_analysis?.summary}</p>
         </Card>
+
+        {/* Material Quality */}
+        {analysis.material_quality && (
+          <Card className="p-4 mb-3">
+            <h3 className="font-semibold mb-1">Material</h3>
+            <p className="text-primary font-medium">{getMaterialText()}</p>
+            <p className="text-sm text-muted-foreground mt-1">{analysis.material_quality.summary}</p>
+          </Card>
+        )}
+
+        {/* Fit Analysis */}
+        {analysis.fit_analysis && (
+          <Card className="p-4 mb-3">
+            <h3 className="font-semibold mb-1">Fit</h3>
+            <p className="text-primary font-medium">{getFitText()}</p>
+            <p className="text-sm text-muted-foreground mt-1">{analysis.fit_analysis.summary}</p>
+          </Card>
+        )}
+
+        {/* Authenticity */}
+        {analysis.authenticity && (
+          <Card className="p-4 mb-4">
+            <h3 className="font-semibold mb-1">Authenticity</h3>
+            <p className="text-primary font-medium">{getAuthenticityText()}</p>
+            <p className="text-sm text-muted-foreground mt-1">{analysis.authenticity.summary}</p>
+          </Card>
+        )}
 
         {/* View Product Button */}
         <Button
