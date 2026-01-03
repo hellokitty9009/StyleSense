@@ -13,6 +13,33 @@ serve(async (req) => {
   }
 
   try {
+    // Validate authentication BEFORE any expensive operations
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader) {
+      console.error('No authorization header provided');
+      return new Response(
+        JSON.stringify({ error: 'Authentication required' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const supabaseClient = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+      { global: { headers: { Authorization: authHeader } } }
+    );
+
+    const { data: { user }, error: authError } = await supabaseClient.auth.getUser();
+    if (authError || !user) {
+      console.error('Authentication failed:', authError?.message);
+      return new Response(
+        JSON.stringify({ error: 'Invalid authentication' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    console.log('Authenticated user:', user.id);
+
     const { productData, userProfile } = await req.json();
     console.log('Analyzing product:', productData.name);
     console.log('User profile:', { gender: userProfile.gender, bodyType: userProfile.body_type });
@@ -338,20 +365,7 @@ Analyze this product and provide your recommendations.`;
       authenticityEvidenceCount: analysis.authenticity.detailed_evidence?.length
     });
 
-    // Store analysis in database
-    const authHeader = req.headers.get('Authorization');
-    if (!authHeader) {
-      return new Response(
-        JSON.stringify({ error: 'No authorization header' }),
-        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
-
-    const supabaseClient = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
-      { global: { headers: { Authorization: authHeader } } }
-    );
+    // Store analysis in database (supabaseClient already created and validated at the start)
 
     // Insert into product_analyses table
     const { data: insertedAnalysis, error: insertError } = await supabaseClient
