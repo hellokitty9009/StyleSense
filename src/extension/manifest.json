@@ -9,7 +9,8 @@
     "https://*.amazon.in/*",
     "https://*.flipkart.com/*",
     "https://*.ajio.com/*",
-    "https://*.nykaa.com/*"
+    "https://*.nykaa.com/*",
+    "https://*.everlane.com/*"
   ],
   "action": {
     "default_popup": "popup/index.html",
@@ -35,7 +36,8 @@
         "https://*.amazon.in/*",
         "https://*.flipkart.com/*",
         "https://*.ajio.com/*",
-        "https://*.nykaa.com/*"
+        "https://*.nykaa.com/*",
+        "https://*.everlane.com/*"
       ],
       "js": ["content/content.ts"]
     }
