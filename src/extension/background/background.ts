@@ -305,6 +305,7 @@ chrome.runtime.onInstalled.addListener(() => {
       'https://*.flipkart.com/*',
       'https://*.ajio.com/*',
       'https://*.nykaa.com/*',
+      'https://*.everlane.com/*',
     ],
   });
   console.log('[StyleSense BG] Context menu created successfully');
