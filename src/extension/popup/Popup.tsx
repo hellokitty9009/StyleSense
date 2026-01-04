@@ -43,7 +43,7 @@ const Popup = () => {
   }, []);
 
   const isSupportedSite = (url: string) => {
-    const supportedDomains = ['myntra.com', 'amazon.in', 'flipkart.com', 'ajio.com', 'nykaa.com'];
+    const supportedDomains = ['myntra.com', 'amazon.in', 'flipkart.com', 'ajio.com', 'nykaa.com', 'everlane.com'];
     return supportedDomains.some(domain => url.includes(domain));
   };
 
@@ -87,10 +87,10 @@ const Popup = () => {
                 </Button>
               </>
             ) : (
-              <>
-                <p className="text-sm text-muted-foreground">
-                  Paste a product URL from Myntra, Amazon, Flipkart, AJIO, or Nykaa.
-                </p>
+            <>
+              <p className="text-sm text-muted-foreground">
+                Paste a product URL from Myntra, Amazon, Flipkart, AJIO, Nykaa, or Everlane.
+              </p>
                 <Input
                   placeholder="Paste product URL..."
                   value={productUrl}
@@ -121,7 +121,7 @@ const Popup = () => {
           </div>
 
           <p className="text-xs text-muted-foreground mt-4 text-center">
-            Supported: Myntra, Amazon, Flipkart, AJIO, Nykaa
+            Supported: Myntra, Amazon, Flipkart, AJIO, Nykaa, Everlane
           </p>
         </>
       )}
