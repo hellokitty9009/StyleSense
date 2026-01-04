@@ -946,10 +946,11 @@ const SidePanelContent = () => {
       }
     };
 
-    const sendMessage = async () => {
-      if (!input.trim() || isLoading) return;
+    const sendMessage = async (messageText?: string) => {
+      const textToSend = messageText || input.trim();
+      if (!textToSend || isLoading) return;
 
-      const userMessage: ChatMessage = { role: 'user', content: input.trim() };
+      const userMessage: ChatMessage = { role: 'user', content: textToSend };
       setMessages(prev => [...prev, userMessage]);
       setInput('');
       setIsLoading(true);
@@ -960,11 +961,21 @@ const SidePanelContent = () => {
       let assistantContent = '';
 
       try {
+        // Get the current session to use the user's access token (not the anon key)
+        const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+        
+        if (sessionError || !session?.access_token) {
+          console.error('[ProductChat] No valid session for chat:', sessionError);
+          throw new Error('Please log in to use the chat feature');
+        }
+
+        console.log('[ProductChat] Sending chat request with user token');
+        
         const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/product-chat`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
+            'Authorization': `Bearer ${session.access_token}`,
           },
           body: JSON.stringify({
             messages: [...messages, userMessage].map(m => ({ role: m.role, content: m.content })),
@@ -975,8 +986,16 @@ const SidePanelContent = () => {
         });
 
         if (!response.ok) {
-          const errorData = await response.json();
-          throw new Error(errorData.error || 'Failed to get response');
+          let errorMessage = 'Failed to get response';
+          try {
+            const errorData = await response.json();
+            errorMessage = errorData.error || errorMessage;
+          } catch {
+            // Response might not be JSON
+            errorMessage = `Server error (${response.status})`;
+          }
+          console.error('[ProductChat] API error:', response.status, errorMessage);
+          throw new Error(errorMessage);
         }
 
         if (!response.body) throw new Error('No response body');
@@ -1029,10 +1048,10 @@ const SidePanelContent = () => {
           await saveChatMessage('assistant', assistantContent);
         }
       } catch (error) {
-        console.error('Chat error:', error);
+        console.error('[ProductChat] Chat error:', error);
         setMessages(prev => [...prev, { 
           role: 'assistant', 
-          content: 'Sorry, I encountered an error. Please try again.' 
+          content: `Sorry, I encountered an error: ${error instanceof Error ? error.message : 'Unknown error'}. Please try again.`
         }]);
         toast.error(error instanceof Error ? error.message : 'Chat failed');
       } finally {
@@ -1115,11 +1134,9 @@ const SidePanelContent = () => {
                 {suggestedQuestions.map((q, idx) => (
                   <button
                     key={idx}
-                    onClick={() => {
-                      setInput(q);
-                      inputRef.current?.focus();
-                    }}
-                    className="text-xs bg-muted hover:bg-muted/80 px-2 py-1 rounded-full transition-colors"
+                    onClick={() => sendMessage(q)}
+                    disabled={isLoading}
+                    className="text-xs bg-muted hover:bg-muted/80 px-2 py-1 rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {q}
                   </button>
@@ -1163,7 +1180,7 @@ const SidePanelContent = () => {
           <Button 
             size="icon" 
             className="h-9 w-9" 
-            onClick={sendMessage} 
+            onClick={() => sendMessage()} 
             disabled={!input.trim() || isLoading}
           >
             {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
