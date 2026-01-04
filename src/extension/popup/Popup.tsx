@@ -47,13 +47,32 @@ const Popup = () => {
     return supportedDomains.some(domain => url.includes(domain));
   };
 
-  const handleAnalyze = () => {
-    if (productUrl) {
+  const handleAnalyze = async () => {
+    if (!productUrl) return;
+    
+    console.log('[Popup] handleAnalyze called with URL:', productUrl);
+    
+    try {
+      // Store the pending URL first
+      await chrome.storage.local.set({ pendingAnalysisUrl: productUrl });
+      console.log('[Popup] Stored pending analysis URL');
+      
+      // Get current window and open side panel directly from popup
+      const currentWindow = await chrome.windows.getCurrent();
+      console.log('[Popup] Current window ID:', currentWindow.id);
+      
+      if (currentWindow.id) {
+        await chrome.sidePanel.open({ windowId: currentWindow.id });
+        console.log('[Popup] Side panel opened successfully');
+        // Close popup after opening side panel
+        window.close();
+      }
+    } catch (error) {
+      console.error('[Popup] Failed to open side panel:', error);
+      // Fallback: send to background script
       chrome.runtime.sendMessage({ 
         type: 'ANALYZE_PRODUCT', 
         url: productUrl 
-      }, () => {
-        // Background script handles opening the side panel
       });
     }
   };
@@ -110,9 +129,17 @@ const Popup = () => {
             <Button 
               variant="outline" 
               className="w-full"
-              onClick={() => {
-                // Open side panel via background script
-                chrome.runtime.sendMessage({ type: 'OPEN_SIDE_PANEL' });
+              onClick={async () => {
+                try {
+                  const currentWindow = await chrome.windows.getCurrent();
+                  if (currentWindow.id) {
+                    await chrome.sidePanel.open({ windowId: currentWindow.id });
+                    window.close();
+                  }
+                } catch (error) {
+                  console.error('[Popup] Failed to open side panel:', error);
+                  chrome.runtime.sendMessage({ type: 'OPEN_SIDE_PANEL' });
+                }
               }}
             >
               <ExternalLink className="h-4 w-4 mr-2" />
