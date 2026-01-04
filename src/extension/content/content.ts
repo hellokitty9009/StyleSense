@@ -23,6 +23,11 @@ const SUPPORTED_SITES = {
     productPagePattern: /\/p\//,
     getProductUrl: () => window.location.href,
   },
+  'everlane.com': {
+    // Match URLs like everlane.com/products/product-name
+    productPagePattern: /\/products\/[a-zA-Z0-9-]+/,
+    getProductUrl: () => window.location.href,
+  },
 };
 
 const getCurrentSite = () => {

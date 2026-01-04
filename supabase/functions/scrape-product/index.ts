@@ -260,6 +260,39 @@ serve(async (req) => {
 
       mainPageData = await firecrawlResponse.json();
       console.log('Nykaa product page scraped successfully');
+    } else if (siteInfo.type === 'everlane' && siteInfo.productId) {
+      // For Everlane, scrape with settings optimized for their React SPA
+      // Reviews are paginated - we get the first page and wait for JS to load
+      console.log('Scraping Everlane product:', productUrl);
+      
+      const firecrawlResponse = await fetch('https://api.firecrawl.dev/v1/scrape', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${FIRECRAWL_API_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          url: productUrl,
+          formats: ['markdown', 'html'],
+          onlyMainContent: false, // Need full page for reviews section
+          waitFor: 4000, // Longer wait for Everlane's dynamic content and reviews
+        }),
+      });
+
+      if (!firecrawlResponse.ok) {
+        const errorText = await firecrawlResponse.text();
+        console.error('Firecrawl API error:', firecrawlResponse.status, errorText);
+        return new Response(
+          JSON.stringify({ 
+            error: 'Failed to scrape product page. The website may be blocking automated access.',
+            details: errorText 
+          }),
+          { status: firecrawlResponse.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      mainPageData = await firecrawlResponse.json();
+      console.log('Everlane product page scraped successfully');
     } else {
       // For other sites, scrape single URL with generic settings
       console.log('Calling Firecrawl API for:', siteInfo.type);
@@ -382,7 +415,7 @@ serve(async (req) => {
 
 // Helper functions to extract data from scraped content
 
-type SiteType = 'myntra' | 'flipkart' | 'amazon' | 'ajio' | 'nykaa' | 'generic';
+type SiteType = 'myntra' | 'flipkart' | 'amazon' | 'ajio' | 'nykaa' | 'everlane' | 'generic';
 
 interface SiteInfo {
   type: SiteType;
@@ -420,6 +453,12 @@ function detectSite(url: string): SiteInfo {
     return { type: 'nykaa', productId: match ? match[1] : null };
   }
   
+  // Everlane: https://www.everlane.com/products/product-name
+  if (url.includes('everlane.com')) {
+    const match = url.match(/\/products\/([a-zA-Z0-9-]+)/);
+    return { type: 'everlane', productId: match ? match[1] : null };
+  }
+  
   return { type: 'generic', productId: null };
 }
 
@@ -452,6 +491,14 @@ function extractProductName(markdown: string, html: string, siteType: SiteType =
     const nykaaTitle = html.match(/<h1[^>]*class="[^"]*product-title[^"]*"[^>]*>([^<]+)<\/h1>/i) ||
                        markdown.match(/^#\s+(.+)$/m);
     if (nykaaTitle) return nykaaTitle[1].trim();
+  }
+  
+  if (siteType === 'everlane') {
+    // Everlane product name - usually in h1 or data-testid="product-title"
+    const everlaneTitle = html.match(/<h1[^>]*>([^<]+)<\/h1>/i) ||
+                          html.match(/data-testid="product-title"[^>]*>([^<]+)</i) ||
+                          markdown.match(/^#\s+(.+)$/m);
+    if (everlaneTitle) return everlaneTitle[1].trim();
   }
 
   // Try to find product name in markdown (usually in heading)
@@ -512,6 +559,13 @@ function extractPrice(markdown: string, html: string, siteType: SiteType = 'gene
     const flipkartPrice = markdown.match(/₹[\d,]+/) || html.match(/class="[^"]*price[^"]*"[^>]*>₹([\d,]+)/i);
     if (flipkartPrice) return flipkartPrice[0];
   }
+  
+  // Everlane-specific: USD prices
+  if (siteType === 'everlane') {
+    const everlanePrice = html.match(/\$(\d+(?:\.\d{2})?)/i) ||
+                          markdown.match(/\$(\d+(?:\.\d{2})?)/);
+    if (everlanePrice) return `$${everlanePrice[1]}`;
+  }
 
   for (const pattern of pricePatterns) {
     const match = markdown.match(pattern) || html.match(pattern);
@@ -553,6 +607,11 @@ function extractBrand(markdown: string, html: string, siteType: SiteType = 'gene
     const flipkartBrand = markdown.match(/^\[([A-Z][a-zA-Z\s&]+)\]/m) ||
                           markdown.match(/^##?\s*\[?([A-Z][a-zA-Z\s&]+)\]?/m);
     if (flipkartBrand) return flipkartBrand[1].trim();
+  }
+  
+  // Everlane brand is always "Everlane"
+  if (siteType === 'everlane') {
+    return 'Everlane';
   }
 
   // Look for brand mentions
@@ -828,6 +887,65 @@ function extractReviews(markdown: string, html: string, siteType: SiteType = 'ge
           .trim();
         
         if (reviewText.length > 20) {
+          reviews.push({ text: reviewText, rating });
+        }
+      }
+    }
+  } else if (siteType === 'everlane') {
+    // Everlane-specific review extraction
+    // Reviews are in a dedicated section, often with star ratings
+    const reviewBlocks = markdown.split(/\n{2,}/);
+    
+    for (const block of reviewBlocks) {
+      const trimmed = block.trim();
+      
+      // Skip navigation, headers, buttons, and short content
+      if (
+        trimmed.length < 40 ||
+        trimmed.startsWith('|') ||
+        trimmed.startsWith('[') ||
+        trimmed.includes('ADD TO BAG') ||
+        trimmed.includes('Add to Bag') ||
+        trimmed.includes('NOTIFY ME') ||
+        trimmed.includes('Size Guide') ||
+        trimmed.includes('Free Shipping') ||
+        trimmed.includes('Easy Returns') ||
+        trimmed.includes('Sustainability') ||
+        trimmed.includes('Materials') ||
+        trimmed.match(/^#+\s/) ||
+        trimmed.match(/^\$/)
+      ) {
+        continue;
+      }
+      
+      // Everlane rating patterns: "5 out of 5 stars" or star characters
+      let rating: number | undefined;
+      const ratingMatch = trimmed.match(/(\d)\s*out of\s*5\s*stars?/i) ||
+                          trimmed.match(/★+/) ||
+                          trimmed.match(/(\d)\s*stars?/i) ||
+                          trimmed.match(/Rating:\s*(\d)/i);
+      if (ratingMatch) {
+        if (ratingMatch[1]) {
+          rating = parseInt(ratingMatch[1]);
+        } else if (ratingMatch[0].includes('★')) {
+          rating = ratingMatch[0].length;
+        }
+      }
+      
+      // Everlane fashion keywords
+      const reviewIndicators = ['quality', 'fit', 'size', 'fabric', 'material', 'comfortable', 'soft', 'love', 'perfect', 'excellent', 'great', 'recommend', 'bought', 'wear', 'wearing', 'runs', 'true to size', 'sized up', 'sized down', 'flattering', 'versatile'];
+      const lowerText = trimmed.toLowerCase();
+      const isLikelyReview = reviewIndicators.some(indicator => lowerText.includes(indicator)) || rating !== undefined;
+      
+      if (isLikelyReview && trimmed.length > 40) {
+        let reviewText = trimmed
+          .replace(/\d\s*out of\s*5\s*stars?/gi, '')
+          .replace(/★+/g, '')
+          .replace(/Verified Buyer/gi, '')
+          .replace(/Verified Purchase/gi, '')
+          .trim();
+        
+        if (reviewText.length > 30) {
           reviews.push({ text: reviewText, rating });
         }
       }
