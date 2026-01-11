@@ -164,38 +164,64 @@ serve(async (req) => {
 
       mainPageData = await firecrawlResponse.json();
       console.log('Flipkart product page scraped successfully');
-    } else if (siteInfo.type === 'amazon' && siteInfo.productId) {
-      // For Amazon, scrape with extended wait for dynamic content and reviews
-      console.log('Scraping Amazon product:', productUrl);
-      
-      const firecrawlResponse = await fetch('https://api.firecrawl.dev/v1/scrape', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${FIRECRAWL_API_KEY}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          url: productUrl,
-          formats: ['markdown', 'html'],
-          onlyMainContent: false, // Amazon needs full page for specs and reviews
-          waitFor: 4000, // Longer wait for Amazon's heavy dynamic content
-        }),
-      });
+} else if (siteInfo.type === 'amazon' && siteInfo.productId) {
+      // For Amazon, scrape both main product page and reviews page in parallel
+      // ASIN is the productId for Amazon
+      const asin = siteInfo.productId;
+      const reviewsUrl = `https://www.amazon.com/product-reviews/${asin}`;
+      console.log('Scraping Amazon product + reviews:', productUrl, reviewsUrl);
 
-      if (!firecrawlResponse.ok) {
-        const errorText = await firecrawlResponse.text();
-        console.error('Firecrawl API error:', firecrawlResponse.status, errorText);
+      const [mainResponse, reviewsResponse] = await Promise.allSettled([
+        fetch('https://api.firecrawl.dev/v1/scrape', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${FIRECRAWL_API_KEY}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            url: productUrl,
+            formats: ['markdown', 'html'],
+            onlyMainContent: false, // Amazon needs full page for specs
+            waitFor: 4000, // Longer wait for Amazon's heavy dynamic content
+          }),
+        }),
+        fetch('https://api.firecrawl.dev/v1/scrape', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${FIRECRAWL_API_KEY}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            url: reviewsUrl,
+            formats: ['markdown', 'html'],
+            onlyMainContent: true, // Reviews page - focus on content
+            waitFor: 3000,
+          }),
+        }),
+      ]);
+
+      // Handle main page response
+      if (mainResponse.status === 'fulfilled' && mainResponse.value.ok) {
+        mainPageData = await mainResponse.value.json();
+        console.log('Amazon main product page scraped successfully');
+      } else {
+        console.error('Failed to scrape Amazon main product page');
         return new Response(
           JSON.stringify({ 
             error: 'Failed to scrape product page. The website may be blocking automated access.',
-            details: errorText 
+            details: mainResponse.status === 'rejected' ? mainResponse.reason : 'API error'
           }),
-          { status: firecrawlResponse.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
       }
 
-      mainPageData = await firecrawlResponse.json();
-      console.log('Amazon product page scraped successfully');
+      // Handle reviews page response (fallback if it fails)
+      if (reviewsResponse.status === 'fulfilled' && reviewsResponse.value.ok) {
+        reviewsPageData = await reviewsResponse.value.json();
+        console.log('Amazon reviews page scraped successfully');
+      } else {
+        console.warn('Failed to scrape Amazon reviews page, continuing with main page data only');
+      }
     } else if (siteInfo.type === 'ajio' && siteInfo.productId) {
       // For AJIO, scrape with settings optimized for their SPA
       console.log('Scraping AJIO product:', productUrl);
@@ -334,11 +360,12 @@ serve(async (req) => {
     // Extract reviews based on site type
     let reviews = extractReviews(markdown, html, siteInfo.type);
 
-    // If we have reviews page data for Myntra, extract and merge reviews
+    // If we have reviews page data, extract and merge reviews
     if (reviewsPageData) {
       const reviewsMarkdown = reviewsPageData.data?.markdown || '';
       const reviewsHtml = reviewsPageData.data?.html || '';
-      const reviewsFromPage = extractReviews(reviewsMarkdown, reviewsHtml, 'myntra');
+      // Use the same site type for review extraction
+      const reviewsFromPage = extractReviews(reviewsMarkdown, reviewsHtml, siteInfo.type);
       
       if (reviewsFromPage.length > 0) {
         console.log(`Extracted ${reviewsFromPage.length} reviews from reviews page`);
@@ -347,6 +374,7 @@ serve(async (req) => {
         // Log review extraction summary
         console.log('Reviews extraction summary:', {
           source: 'reviews page',
+          siteType: siteInfo.type,
           totalReviews: reviews.length,
           reviewsWithRatings: reviews.filter(r => r.rating).length,
           averageReviewLength: reviews.length > 0 
@@ -354,6 +382,29 @@ serve(async (req) => {
             : 0
         });
       }
+    }
+
+    // Extract Amazon-specific data: bullet features, images, size info
+    let bulletFeatures: string[] = [];
+    let productImages: string[] = [];
+    let sizeInfo: string | null = null;
+    let reviewCount: string | null = null;
+    let overallRating: string | null = null;
+
+    if (siteInfo.type === 'amazon') {
+      bulletFeatures = extractAmazonBullets(markdown, html);
+      productImages = extractAmazonImages(html);
+      sizeInfo = extractAmazonSizeInfo(markdown, html);
+      reviewCount = extractAmazonReviewCount(markdown, html);
+      overallRating = extractAmazonRating(markdown, html);
+      
+      console.log('Amazon-specific data extracted:', {
+        bulletFeatures: bulletFeatures.length,
+        productImages: productImages.length,
+        sizeInfo: sizeInfo ? 'found' : 'not found',
+        reviewCount,
+        overallRating
+      });
     }
 
     // Try to extract product details from metadata and content
@@ -367,6 +418,12 @@ serve(async (req) => {
       reviews,
       specs: extractSpecs(markdown, html, siteInfo.type),
       faqs: extractFAQs(markdown, html),
+      // Amazon-specific fields
+      bulletFeatures: siteInfo.type === 'amazon' ? bulletFeatures : undefined,
+      productImages: siteInfo.type === 'amazon' ? productImages : undefined,
+      sizeInfo: siteInfo.type === 'amazon' ? sizeInfo : undefined,
+      reviewCount: siteInfo.type === 'amazon' ? reviewCount : undefined,
+      overallRating: siteInfo.type === 'amazon' ? overallRating : undefined,
       rawContent: {
         mainPage: {
           markdown,
@@ -385,7 +442,10 @@ serve(async (req) => {
         reviewsPageScraped: !!reviewsPageData,
         reviewsExtracted: reviews.length,
         mainPageUrl: productUrl,
-        reviewsPageUrl: reviewsPageData && siteInfo.type === 'myntra' ? `https://www.myntra.com/reviews/${siteInfo.productId}` : null
+        reviewsPageUrl: reviewsPageData ? (
+          siteInfo.type === 'myntra' ? `https://www.myntra.com/reviews/${siteInfo.productId}` :
+          siteInfo.type === 'amazon' ? `https://www.amazon.com/product-reviews/${siteInfo.productId}` : null
+        ) : null
       }
     };
 
@@ -1096,4 +1156,146 @@ function extractFAQs(markdown: string, html: string): Array<{question: string, a
   }
 
   return faqs;
+}
+
+// Amazon-specific extraction functions
+
+function extractAmazonBullets(markdown: string, html: string): string[] {
+  const bullets: string[] = [];
+  
+  // Try HTML extraction first - look for feature bullets
+  const featureBulletsMatch = html.match(/<div[^>]*id="feature-bullets"[^>]*>([\s\S]*?)<\/div>/i);
+  if (featureBulletsMatch) {
+    const listItems = featureBulletsMatch[1].match(/<li[^>]*>([\s\S]*?)<\/li>/gi);
+    if (listItems) {
+      for (const li of listItems) {
+        const text = li.replace(/<[^>]+>/g, '').trim();
+        if (text && text.length > 10 && !text.includes('Show more')) {
+          bullets.push(text);
+        }
+      }
+    }
+  }
+  
+  // Fallback: look for bullet patterns in markdown
+  if (bullets.length === 0) {
+    // Amazon "About this item" section
+    const aboutMatch = markdown.match(/About this item([\s\S]*?)(?=##|Product details|Technical Details|$)/i);
+    if (aboutMatch) {
+      const bulletLines = aboutMatch[1].split('\n');
+      for (const line of bulletLines) {
+        const cleanLine = line.replace(/^[-*•]\s*/, '').trim();
+        if (cleanLine.length > 15 && !cleanLine.startsWith('[') && !cleanLine.startsWith('#')) {
+          bullets.push(cleanLine);
+        }
+      }
+    }
+  }
+  
+  // Limit to first 10 bullets
+  return bullets.slice(0, 10);
+}
+
+function extractAmazonImages(html: string): string[] {
+  const images: string[] = [];
+  const seen = new Set<string>();
+  
+  // Look for high-res images in altImages or image gallery
+  const imgMatches = html.match(/<img[^>]+src=["']([^"']+)["'][^>]*>/gi) || [];
+  
+  for (const imgTag of imgMatches) {
+    const srcMatch = imgTag.match(/src=["']([^"']+)["']/i);
+    if (srcMatch) {
+      let url = srcMatch[1];
+      
+      // Skip tiny images, icons, and sprites
+      if (url.includes('sprite') || url.includes('icon') || url.includes('grey-pixel')) {
+        continue;
+      }
+      
+      // Convert Amazon image URLs to higher resolution
+      // Amazon uses _SX, _SY, _UX, _UY for sizing
+      url = url.replace(/_S[XY]\d+_/g, '_SL1500_')
+               .replace(/_U[XY]\d+_/g, '_SL1500_')
+               .replace(/_AC_[A-Z]+\d+_/g, '_AC_SL1500_');
+      
+      // Only include product images (usually from m.media-amazon.com)
+      if ((url.includes('media-amazon.com') || url.includes('ssl-images-amazon.com')) && !seen.has(url)) {
+        seen.add(url);
+        images.push(url);
+      }
+    }
+  }
+  
+  // Limit to first 8 images
+  return images.slice(0, 8);
+}
+
+function extractAmazonSizeInfo(markdown: string, html: string): string | null {
+  // Look for size selection dropdown/variation
+  const sizeVariationMatch = html.match(/id="variation_size_name"[^>]*>([\s\S]*?)<\/div>/i) ||
+                              html.match(/id="native_dropdown_selected_size_name"[^>]*>([^<]+)</i);
+  if (sizeVariationMatch) {
+    const text = sizeVariationMatch[1].replace(/<[^>]+>/g, '').trim();
+    if (text && text.length > 0 && text.length < 100) {
+      return text;
+    }
+  }
+  
+  // Look for size in markdown
+  const sizeMatch = markdown.match(/Size[:\s]+([^\n]+)/i) ||
+                    markdown.match(/Selected Size[:\s]+([^\n]+)/i);
+  if (sizeMatch) {
+    return sizeMatch[1].trim();
+  }
+  
+  // Look for size chart reference
+  const sizeChartMatch = markdown.match(/Size Chart/i);
+  if (sizeChartMatch) {
+    return 'Size chart available';
+  }
+  
+  return null;
+}
+
+function extractAmazonReviewCount(markdown: string, html: string): string | null {
+  // Look for review count in HTML
+  const reviewCountMatch = html.match(/id="acrCustomerReviewText"[^>]*>([^<]+)</i) ||
+                            html.match(/>(\d[\d,]*)\s*(?:global\s+)?ratings?</i) ||
+                            html.match(/>(\d[\d,]*)\s*customer\s+reviews?</i);
+  if (reviewCountMatch) {
+    return reviewCountMatch[1].trim();
+  }
+  
+  // Look in markdown
+  const mdMatch = markdown.match(/(\d[\d,]*)\s*(?:global\s+)?ratings?/i) ||
+                  markdown.match(/(\d[\d,]*)\s*customer\s+reviews?/i);
+  if (mdMatch) {
+    return mdMatch[1];
+  }
+  
+  return null;
+}
+
+function extractAmazonRating(markdown: string, html: string): string | null {
+  // Look for overall rating in HTML - usually in a-icon-alt
+  const ratingMatch = html.match(/class="[^"]*a-icon-alt[^"]*"[^>]*>([^<]+)</i) ||
+                      html.match(/(\d(?:\.\d)?)\s*out of\s*5\s*stars?/i);
+  if (ratingMatch) {
+    const text = ratingMatch[1].trim();
+    // Extract just the number
+    const numMatch = text.match(/(\d(?:\.\d)?)/);
+    if (numMatch) {
+      return numMatch[1];
+    }
+    return text;
+  }
+  
+  // Look in markdown
+  const mdMatch = markdown.match(/(\d(?:\.\d)?)\s*out of\s*5/i);
+  if (mdMatch) {
+    return mdMatch[1];
+  }
+  
+  return null;
 }
