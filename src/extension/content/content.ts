@@ -11,6 +11,10 @@ const SUPPORTED_SITES = {
     productPagePattern: /\/dp\/|\/gp\/product\//,
     getProductUrl: () => window.location.href,
   },
+  'amazon.com': {
+    productPagePattern: /\/dp\/|\/gp\/product\//,
+    getProductUrl: () => window.location.href,
+  },
   'flipkart.com': {
     productPagePattern: /\/p\//,
     getProductUrl: () => window.location.href,

@@ -7,6 +7,7 @@
   "host_permissions": [
     "https://*.myntra.com/*",
     "https://*.amazon.in/*",
+    "https://*.amazon.com/*",
     "https://*.flipkart.com/*",
     "https://*.ajio.com/*",
     "https://*.nykaa.com/*",
@@ -34,6 +35,7 @@
       "matches": [
         "https://*.myntra.com/*",
         "https://*.amazon.in/*",
+        "https://*.amazon.com/*",
         "https://*.flipkart.com/*",
         "https://*.ajio.com/*",
         "https://*.nykaa.com/*",
