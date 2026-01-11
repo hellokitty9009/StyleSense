@@ -34,6 +34,9 @@ const getSiteInfo = (url: string | null): { name: string; color: string; bgColor
   if (urlLower.includes('nykaa.com') || urlLower.includes('nykaafashion.com')) {
     return { name: 'Nykaa', color: 'text-rose-700 dark:text-rose-400', bgColor: 'bg-rose-100 dark:bg-rose-900/40' };
   }
+  if (urlLower.includes('everlane.com')) {
+    return { name: 'Everlane', color: 'text-stone-700 dark:text-stone-400', bgColor: 'bg-stone-100 dark:bg-stone-900/40' };
+  }
   
   return { name: 'Shopping Site', color: 'text-gray-700 dark:text-gray-400', bgColor: 'bg-gray-100 dark:bg-gray-900/40' };
 };
