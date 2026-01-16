@@ -620,8 +620,46 @@ function extractPrice(markdown: string, html: string, siteType: SiteType = 'gene
     if (flipkartPrice) return flipkartPrice[0];
   }
   
-  // Everlane-specific: USD prices
+  // Everlane-specific: USD prices - prioritize sale price
   if (siteType === 'everlane') {
+    // Look for sale price patterns first (these come after original price)
+    // Pattern: "$228 $114" or "~~$228~~ $114" - we want the second price
+    const salePricePattern = html.match(/\$\d+(?:\.\d{2})?\s*\$(\d+(?:\.\d{2})?)/);
+    if (salePricePattern) return `$${salePricePattern[1]}`;
+    
+    // Look for markdown strikethrough followed by price: ~~$228~~ $114
+    const markdownSalePrice = markdown.match(/~~\$\d+(?:\.\d{2})?~~\s*\$(\d+(?:\.\d{2})?)/);
+    if (markdownSalePrice) return `$${markdownSalePrice[1]}`;
+    
+    // Look for specific price container patterns in HTML
+    // Everlane often uses data-testid or specific class patterns for current price
+    const currentPriceMatch = html.match(/data-testid="current-price"[^>]*>\$(\d+(?:\.\d{2})?)/i) ||
+                               html.match(/class="[^"]*sale[^"]*price[^"]*"[^>]*>\$(\d+(?:\.\d{2})?)/i) ||
+                               html.match(/class="[^"]*current[^"]*price[^"]*"[^>]*>\$(\d+(?:\.\d{2})?)/i);
+    if (currentPriceMatch) return `$${currentPriceMatch[1]}`;
+    
+    // Look for price after a crossed-out price in markdown (strikethrough)
+    const priceAfterStrikethrough = markdown.match(/\$\d+\s+\$(\d+)/);
+    if (priceAfterStrikethrough) return `$${priceAfterStrikethrough[1]}`;
+    
+    // Extract all prices from the product info section and pick the lowest (usually sale price)
+    const allPrices = markdown.match(/\$(\d+(?:\.\d{2})?)/g);
+    if (allPrices && allPrices.length > 0) {
+      // Filter out shipping thresholds (usually $100, $125, $150, $200)
+      const shippingThresholds = ['$100', '$125', '$150', '$200', '$125.00', '$100.00', '$150.00', '$200.00'];
+      const productPrices = allPrices.filter(p => !shippingThresholds.includes(p));
+      
+      if (productPrices.length >= 2) {
+        // If there are multiple prices, likely original and sale - return the lower one
+        const priceValues = productPrices.map(p => parseFloat(p.replace('$', '')));
+        const minPrice = Math.min(...priceValues);
+        return `$${minPrice}`;
+      } else if (productPrices.length === 1) {
+        return productPrices[0];
+      }
+    }
+    
+    // Fallback to first price found
     const everlanePrice = html.match(/\$(\d+(?:\.\d{2})?)/i) ||
                           markdown.match(/\$(\d+(?:\.\d{2})?)/);
     if (everlanePrice) return `$${everlanePrice[1]}`;
